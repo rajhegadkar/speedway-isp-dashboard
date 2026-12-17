@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState, useEffect } from 'react';
 import { X, Wifi, Save, Trash2, CheckCircle2 } from 'lucide-react';
 import { formatINR } from '@/lib/billing-engine';
@@ -17,6 +18,7 @@ export default function PlanModal({
   onSuccess,
   planToEdit,
 }: PlanModalProps) {
+  useModalBehavior(isOpen, onClose);
   const isEditing = Boolean(planToEdit);
 
   const [name, setName] = useState('');
@@ -101,8 +103,8 @@ export default function PlanModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden my-auto sm:my-6">
+    <div className="modal-overlay">
+      <div className="modal-panel max-w-lg" role="dialog" aria-modal="true">
         {/* Header */}
         <div className="bg-slate-900 text-white p-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -120,14 +122,15 @@ export default function PlanModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 modal-body">
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
               {error}
@@ -160,7 +163,7 @@ export default function PlanModal({
                   required
                   value={speedMbps}
                   onChange={(e) => setSpeedMbps(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold whitespace-nowrap"
                 />
               </div>
 
@@ -194,7 +197,7 @@ export default function PlanModal({
                   required
                   value={price}
                   onChange={(e) => setPrice(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold text-emerald-700"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold text-emerald-700 whitespace-nowrap"
                 />
               </div>
 
@@ -209,7 +212,7 @@ export default function PlanModal({
                   step="0.1"
                   value={taxRate}
                   onChange={(e) => setTaxRate(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                 />
               </div>
             </div>
@@ -218,15 +221,15 @@ export default function PlanModal({
             <div className="p-3 bg-sky-50/60 border border-sky-100 rounded-xl text-xs space-y-1">
               <div className="flex justify-between text-slate-600">
                 <span>Base Rate:</span>
-                <span className="font-mono font-bold">{formatINR(price)}</span>
+                <span className="font-mono font-bold whitespace-nowrap">{formatINR(price)}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>GST ({taxRate}%):</span>
-                <span className="font-mono">+{formatINR(taxAmount)}</span>
+                <span className="font-mono whitespace-nowrap">+{formatINR(taxAmount)}</span>
               </div>
               <div className="flex justify-between text-slate-900 font-extrabold pt-1 border-t border-sky-200">
                 <span>Total with GST:</span>
-                <span className="font-mono text-sky-700">{formatINR(totalWithTax)}</span>
+                <span className="font-mono text-sky-700 whitespace-nowrap">{formatINR(totalWithTax)}</span>
               </div>
             </div>
 

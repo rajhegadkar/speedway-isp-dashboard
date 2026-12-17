@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState, useEffect } from 'react';
 import { 
   X, 
@@ -21,6 +22,7 @@ interface PGModalProps {
 }
 
 export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModalProps) {
+  useModalBehavior(isOpen, onClose);
   const isEditing = Boolean(pgToEdit);
 
   const [name, setName] = useState('');
@@ -202,8 +204,8 @@ export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModa
   const currentStaffObj = staffList.find((s) => s.id === selectedStaffId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto no-print">
-      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+    <div className="modal-overlay no-print">
+      <div className="modal-panel max-w-lg" role="dialog" aria-modal="true">
         
         {/* Header */}
         <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between shrink-0">
@@ -222,14 +224,15 @@ export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModa
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 modal-body">
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -274,7 +277,7 @@ export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModa
               placeholder="e.g. PG-SEC12"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono uppercase"
+              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono uppercase whitespace-nowrap"
             />
           </div>
 
@@ -341,17 +344,17 @@ export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModa
                       placeholder="e.g. ramesh_collector"
                       value={newStaffUsername}
                       onChange={(e) => setNewStaffUsername(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono whitespace-nowrap"
                     />
                   </div>
                   <div>
                     <label className="text-[10px] uppercase font-bold text-slate-600 block mb-0.5">Login Password *</label>
                     <input
                       type="password"
-                      placeholder="Min 4 characters"
+                      placeholder="Min 6 characters"
                       value={newStaffPassword}
                       onChange={(e) => setNewStaffPassword(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono whitespace-nowrap"
                     />
                   </div>
                   <div>
@@ -361,7 +364,7 @@ export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModa
                       placeholder="+91 98..."
                       value={newStaffPhone}
                       onChange={(e) => setNewStaffPhone(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono whitespace-nowrap"
                     />
                   </div>
                 </div>
@@ -404,7 +407,7 @@ export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModa
                   <span>Linked to Authorized Account: {currentStaffObj.full_name}</span>
                 </div>
                 <p className="text-[11px] text-emerald-700">
-                  Login: <strong className="font-mono text-emerald-900">@{currentStaffObj.username}</strong> • Phone: <span className="font-mono">{currentStaffObj.phone || 'None set'}</span>
+                  Login: <strong className="font-mono text-emerald-900 whitespace-nowrap">@{currentStaffObj.username}</strong> • Phone: <span className="font-mono whitespace-nowrap">{currentStaffObj.phone || 'None set'}</span>
                 </p>
                 <p className="text-[10px] text-emerald-600">
                   This staff member can sign into the dashboard or mobile view to collect payments and manage this area.
@@ -437,7 +440,7 @@ export default function PGModal({ isOpen, onClose, onSuccess, pgToEdit }: PGModa
                     placeholder="+91 98..."
                     value={collectorPhone}
                     onChange={(e) => setCollectorPhone(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                   />
                 </div>
               </div>

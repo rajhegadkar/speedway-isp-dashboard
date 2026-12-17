@@ -68,9 +68,9 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
-          <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
             <BarChart3 className="w-5 h-5 text-sky-600" />
             Financial Analytics & Executive Reports
           </h2>
@@ -83,7 +83,7 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
           <select
             value={selectedPG}
             onChange={(e) => setSelectedPG(e.target.value)}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
+            className="h-10 w-full min-w-0 md:w-auto px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
           >
             <option value="ALL">All Payment Groups</option>
             {pgList.map((pg) => (
@@ -158,7 +158,7 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
             ) : (
               (data?.dailyCollections || []).map((d: any) => (
                 <div key={d.payment_date} className="py-2.5 flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold text-slate-800">{d.payment_date}</span>
+                  <span className="font-mono font-bold text-slate-800 whitespace-nowrap">{d.payment_date}</span>
                   <div className="flex items-center gap-3">
                     <span className="text-slate-500">{d.count} transactions</span>
                     <span className="font-bold text-emerald-600">{formatINR(d.total)}</span>
@@ -212,7 +212,7 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
         </div>
 
         {/* Mobile View: Outstanding Balances Card List */}
-        <div className="block md:hidden divide-y divide-slate-100">
+        <div className="block lg:hidden divide-y divide-slate-100">
           {(data?.clientOutstandingReport || []).length === 0 ? (
             <div className="py-8 text-center text-slate-400 text-xs">
               No outstanding client balances recorded!
@@ -223,7 +223,7 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-extrabold text-sm text-slate-900 truncate">{c.name}</p>
-                    <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">{c.id} • {c.mobile}</p>
+                    <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate whitespace-nowrap">{c.id} • {c.mobile}</p>
                   </div>
                   <div className="text-right shrink-0">
                     <span className="font-mono text-sm font-black text-rose-600 block">
@@ -239,7 +239,7 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
                   </span>
                   <div className="flex items-center gap-2 text-[11px]">
                     <span className="text-slate-500">{c.unpaid_invoices_count} inv</span>
-                    <span className="font-mono font-bold text-rose-700">Due: {c.payment_due_date}</span>
+                    <span className="font-mono font-bold text-rose-700 whitespace-nowrap">Due: {c.payment_due_date}</span>
                   </div>
                 </div>
               </div>
@@ -248,7 +248,7 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
         </div>
 
         {/* Desktop View: Full Data Table */}
-        <div className="hidden md:block overflow-x-auto">
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full min-w-[750px] text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
               <tr>
@@ -271,10 +271,10 @@ export default function ReportsView({ pgList }: ReportsViewProps) {
                   <tr key={c.id} className="hover:bg-slate-50">
                     <td className="py-3 px-4">
                       <p className="font-bold text-slate-900">{c.name}</p>
-                      <p className="text-[11px] text-slate-500 font-mono">{c.id} • {c.mobile}</p>
+                      <p className="text-[11px] text-slate-500 font-mono whitespace-nowrap">{c.id} • {c.mobile}</p>
                     </td>
                     <td className="py-3 px-4 font-semibold text-slate-700">{c.pg_name}</td>
-                    <td className="py-3 px-4 font-mono font-bold text-rose-700">{c.payment_due_date}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-rose-700 whitespace-nowrap">{c.payment_due_date}</td>
                     <td className="py-3 px-4">{c.unpaid_invoices_count} Invoice(s)</td>
                     <td className="py-3 px-4 text-right font-black text-rose-600 text-sm">
                       {formatINR(c.balance_due)}

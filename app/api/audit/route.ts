@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const db = getDb();
     const logs = db.prepare(`

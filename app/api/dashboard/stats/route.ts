@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { getTodayDateString, getDaysDifference } from '@/lib/billing-engine';
+import { getTodayDateString, classifyDue, shiftMonth, formatMonthLabel } from '@/lib/billing-engine';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const pgFilter = searchParams.get('pgId') || 'ALL';
@@ -60,26 +64,21 @@ export async function GET(request: Request) {
         totalUnpaidClients++;
       }
 
-      const diff = getDaysDifference(c.payment_due_date, today);
+      const { bucket, daysDiff: diff } = classifyDue(c.payment_status, c.payment_due_date, today);
 
-      if (c.payment_status !== 'PAID') {
-        if (diff === 0 || c.payment_status === 'DUE_TODAY') {
-          totalDueTodayClients++;
-          dueTodayList.push({ ...c, daysOverdue: 0, daysDiff: 0 });
-        } else if (c.payment_status === 'DUE_SOON' || (diff > 0 && diff <= 7)) {
-          clientsExpiringSoon++;
-          upcomingList.push({ ...c, daysOverdue: 0, daysDiff: diff });
-        } else if (diff < 0) {
-          totalOverdueClients++;
-          const absDiff = Math.abs(diff);
-          if (absDiff <= 7) {
-            overdue1to7.push({ ...c, daysOverdue: absDiff, daysDiff: diff });
-          } else if (absDiff <= 15) {
-            overdue8to15.push({ ...c, daysOverdue: absDiff, daysDiff: diff });
-          } else {
-            overdue15Plus.push({ ...c, daysOverdue: absDiff, daysDiff: diff });
-          }
-        }
+      if (bucket === 'DUE_TODAY') {
+        totalDueTodayClients++;
+        dueTodayList.push({ ...c, daysOverdue: 0, daysDiff: 0 });
+      } else if (bucket === 'DUE_SOON') {
+        clientsExpiringSoon++;
+        upcomingList.push({ ...c, daysOverdue: 0, daysDiff: diff });
+      } else if (bucket === 'OVERDUE') {
+        totalOverdueClients++;
+        const absDiff = Math.abs(diff);
+        const row = { ...c, daysOverdue: absDiff, daysDiff: diff };
+        if (absDiff <= 7) overdue1to7.push(row);
+        else if (absDiff <= 15) overdue8to15.push(row);
+        else overdue15Plus.push(row);
       }
 
       // Plans expiring today (due today or billing start anniversary)
@@ -187,15 +186,26 @@ export async function GET(request: Request) {
       GROUP BY payment_method
     `).all(...payParams) as any[];
 
-    // 6. 6-Month Collection Trend
-    const monthlyTrend = [
-      { month: 'May 26', billed: 185000, collected: 178000 },
-      { month: 'Jun 26', billed: 195000, collected: 191000 },
-      { month: 'Jul 26', billed: 202000, collected: 194000 },
-      { month: 'Aug 26', billed: 210000, collected: 205000 },
-      { month: 'Sep 26', billed: 218000, collected: 211000 },
-      { month: 'Oct 26', billed: Math.round(totalMonthlyBillingAmount), collected: Math.round(totalAmountCollectedThisMonth) },
-    ];
+    // 6. 6-Month Collection Trend (real data: invoiced vs collected per month)
+    const trendMonths = Array.from({ length: 6 }, (_, i) => shiftMonth(today, 5 - i));
+    const billedByMonth = db.prepare(`
+      SELECT SUBSTR(i.invoice_date, 1, 7) as ym, COALESCE(SUM(i.total_amount), 0) as total
+      FROM invoices i
+      WHERE i.invoice_date >= ? ${pgConditionInv}
+      GROUP BY ym
+    `).all(`${trendMonths[0]}-01`, ...invParams) as Array<{ ym: string; total: number }>;
+    const collectedByMonth = db.prepare(`
+      SELECT SUBSTR(p.payment_date, 1, 7) as ym, COALESCE(SUM(p.amount_received), 0) as total
+      FROM payments p
+      WHERE p.payment_date >= ? ${pgConditionPay}
+      GROUP BY ym
+    `).all(`${trendMonths[0]}-01`, ...payParams) as Array<{ ym: string; total: number }>;
+    const monthlyTrend = trendMonths.map((ym) => ({
+      month: formatMonthLabel(ym),
+      yearMonth: ym,
+      billed: Math.round(billedByMonth.find((r) => r.ym === ym)?.total || 0),
+      collected: Math.round(collectedByMonth.find((r) => r.ym === ym)?.total || 0),
+    }));
 
     return NextResponse.json({
       success: true,
@@ -208,9 +218,9 @@ export async function GET(request: Request) {
         totalOverdueClients,
         totalPaidClientsThisMonth,
         totalUnpaidClients,
-        totalMonthlyBillingAmount,
-        totalAmountCollectedThisMonth,
-        totalOutstandingAmount,
+        totalMonthlyBillingAmount: Math.round(totalMonthlyBillingAmount * 100) / 100,
+        totalAmountCollectedThisMonth: Math.round(totalAmountCollectedThisMonth * 100) / 100,
+        totalOutstandingAmount: Math.round(totalOutstandingAmount * 100) / 100,
         clientsExpiringSoon,
         plansExpiringToday,
       },

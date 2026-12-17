@@ -14,22 +14,26 @@ import {
   User
 } from 'lucide-react';
 import { formatINR } from '@/lib/billing-engine';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
 interface PaymentsViewProps {
+  refreshToken?: number;
   onOpenRecordPayment: () => void;
   pgList: Array<{ id: string; name: string }>;
 }
 
-export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsViewProps) {
+export default function PaymentsView({ onOpenRecordPayment, pgList, refreshToken = 0 }: PaymentsViewProps) {
   const [payments, setPayments] = useState<any[]>([]);
   const [selectedPG, setSelectedPG] = useState('ALL');
   const [selectedMethod, setSelectedMethod] = useState('ALL');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 250);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
     fetchPayments();
-  }, [selectedPG, selectedMethod, search]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPG, selectedMethod, debouncedSearch, refreshToken]);
 
   const fetchPayments = async () => {
     setIsLoading(true);
@@ -37,7 +41,7 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
       const params = new URLSearchParams({
         pgId: selectedPG,
         method: selectedMethod,
-        q: search,
+        q: debouncedSearch,
       });
       const res = await fetch(`/api/payments?${params}`);
       const json = await res.json();
@@ -109,9 +113,9 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
-          <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
             <CreditCard className="w-5 h-5 text-emerald-600" />
             Payment Collections & Transaction Ledger
             <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
@@ -158,23 +162,24 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
       </div>
 
       {/* Filter and Search */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
-        <div className="flex-1 w-full sm:w-auto relative">
+      <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-2.5 md:gap-3 md:items-center justify-between">
+        <div className="flex-1 w-full md:w-auto relative min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
-            type="text"
+            type="search"
+            enterKeyHint="search"
             placeholder="Search by receipt ID, transaction ref, customer name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-medium"
+            className="w-full h-10 pl-10 pr-4 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-medium"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="grid grid-cols-2 gap-2 w-full md:flex md:w-auto">
           <select
             value={selectedPG}
             onChange={(e) => setSelectedPG(e.target.value)}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
+            className="h-10 w-full min-w-0 md:w-auto px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
           >
             <option value="ALL">All Payment Groups</option>
             {pgList.map((pg) => (
@@ -187,7 +192,7 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
           <select
             value={selectedMethod}
             onChange={(e) => setSelectedMethod(e.target.value)}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
+            className="h-10 w-full min-w-0 md:w-auto px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
           >
             <option value="ALL">All Methods</option>
             <option value="UPI">UPI</option>
@@ -208,7 +213,7 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
         ) : (
           <>
             {/* Mobile Card List (Visible on phones & small screens) */}
-            <div className="block md:hidden divide-y divide-slate-100">
+            <div className="block lg:hidden divide-y divide-slate-100">
               {payments.map((p) => (
                 <div key={p.id} className="p-3.5 hover:bg-slate-50/70 transition-colors space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -217,7 +222,7 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
                         {p.id}
                       </span>
                       <p className="font-bold text-slate-900 text-sm truncate">{p.customer_name}</p>
-                      <p className="text-[11px] text-slate-500 font-mono">{p.customer_id} • {p.customer_mobile}</p>
+                      <p className="text-[11px] text-slate-500 font-mono whitespace-nowrap">{p.customer_id} • {p.customer_mobile}</p>
                     </div>
 
                     <div className="text-right shrink-0">
@@ -234,7 +239,7 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
                     <div>
                       <span className="text-[10px] text-slate-400 block uppercase font-bold">Group & Date</span>
                       <span className="font-semibold text-slate-800 truncate block">{p.pg_name}</span>
-                      <span className="font-mono text-slate-600 text-[11px]">{p.payment_date}</span>
+                      <span className="font-mono text-slate-600 text-[11px] whitespace-nowrap">{p.payment_date}</span>
                     </div>
                     <div className="text-right">
                       <span className="text-[10px] text-slate-400 block uppercase font-bold">Collected By</span>
@@ -253,8 +258,8 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
             </div>
 
             {/* Desktop Table View (Visible on tablet & desktop) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-4">Receipt #</th>
@@ -271,15 +276,15 @@ export default function PaymentsView({ onOpenRecordPayment, pgList }: PaymentsVi
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {payments.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900">{p.id}</td>
-                      <td className="py-3 px-4 font-mono text-slate-700">{p.payment_date}</td>
+                      <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">{p.id}</td>
+                      <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">{p.payment_date}</td>
                       <td className="py-3 px-4">
                         <p className="font-bold text-slate-900">{p.customer_name}</p>
-                        <p className="text-[11px] text-slate-500 font-mono">{p.customer_id}</p>
+                        <p className="text-[11px] text-slate-500 font-mono whitespace-nowrap">{p.customer_id}</p>
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-700">{p.pg_name}</td>
                       <td className="py-3 px-4">{getMethodBadge(p.payment_method)}</td>
-                      <td className="py-3 px-4 font-mono text-slate-600">{p.transaction_ref || 'N/A'}</td>
+                      <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">{p.transaction_ref || 'N/A'}</td>
                       <td className="py-3 px-4 text-right font-black text-emerald-600 text-sm">
                         +{formatINR(p.amount_received)}
                       </td>

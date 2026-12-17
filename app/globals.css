@@ -10,7 +10,9 @@
 html {
   text-rendering: optimizeLegibility;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  scroll-padding-top: 5rem;
 }
 
 body {
@@ -19,29 +21,71 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overscroll-behavior-y: none;
 }
 
-/* Fluid Touch Scrolling for mobile devices */
+/* Lock page scroll while a modal / drawer is open (set by useModalBehavior) */
+body.scroll-locked {
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* Visible keyboard focus everywhere, invisible for mouse/touch */
+:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button,
+[role='button'],
+a,
+select,
+label {
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Phones: 16px form controls stop iOS Safari from zooming the page on focus */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Momentum scrolling for nested scroll areas */
 .overflow-x-auto,
 .overflow-y-auto {
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+/* Custom scrollbars (desktop) */
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+    background-clip: content-box;
+  }
 }
 
 /* Hide scrollbars utility while retaining scrollability */
@@ -60,6 +104,111 @@ body {
 }
 
 /* ========================================================= */
+/* Motion: light-weight replacements for tailwindcss-animate  */
+/* (classes such as `animate-in fade-in zoom-in-95` were used */
+/* in markup but the plugin was never installed)              */
+/* ========================================================= */
+@keyframes sw-enter {
+  from {
+    opacity: var(--sw-enter-opacity, 1);
+    transform: translate3d(var(--sw-enter-x, 0), var(--sw-enter-y, 0), 0) scale(var(--sw-enter-scale, 1));
+  }
+}
+.animate-in {
+  animation: sw-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.fade-in {
+  --sw-enter-opacity: 0;
+}
+.zoom-in-95 {
+  --sw-enter-scale: 0.96;
+}
+.slide-in-from-left {
+  --sw-enter-x: -100%;
+}
+.slide-in-from-bottom {
+  --sw-enter-y: 100%;
+}
+
+@keyframes sw-view {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.view-enter {
+  animation: sw-view 220ms ease-out both;
+}
+
+@keyframes sw-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sw-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@keyframes sw-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@layer components {
+  /* ------------------------------------------------------- */
+  /* Modals: bottom sheet on phones, centered dialog above   */
+  /* ------------------------------------------------------- */
+  .modal-overlay {
+    @apply fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-[2px] sm:items-center sm:p-4;
+    animation: sw-fade 160ms ease-out both;
+    overscroll-behavior: contain;
+  }
+  .modal-panel {
+    @apply relative flex w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl;
+    max-height: calc(100dvh - max(env(safe-area-inset-top), 12px) - 8px);
+    animation: sw-sheet-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* Grab handle shown on phones */
+  .modal-panel::before {
+    content: '';
+    @apply absolute left-1/2 top-1.5 z-10 h-1 w-10 -translate-x-1/2 rounded-full bg-slate-400/60 sm:hidden;
+  }
+  @media (min-width: 640px) {
+    .modal-panel {
+      max-height: min(92vh, 960px);
+      animation-name: sw-pop;
+      animation-duration: 200ms;
+      padding-bottom: 0;
+    }
+  }
+  /* Scrollable body inside a modal */
+  .modal-body {
+    @apply flex-1 overflow-y-auto overscroll-contain;
+  }
+
+  /* Card list ↔ table switch used by data views */
+  .table-scroll {
+    @apply overflow-x-auto;
+  }
+}
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ========================================================= */
 /* STRICT PRINT STYLING — ONLY PRINT THE INVOICE DOCUMENT    */
 /* ========================================================= */
 @media print {
@@ -68,7 +217,8 @@ body {
     margin: 8mm 10mm;
   }
 
-  html, body {
+  html,
+  body {
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
@@ -84,11 +234,26 @@ body {
   }
 
   /* Unhide modal container when printing */
-  body > div[id="global-modal-root"],
+  body > div[id='global-modal-root'],
   body > div:has(#isolated-printable-invoice) {
     display: block !important;
     position: static !important;
     background: transparent !important;
+  }
+
+  .modal-overlay:has(#isolated-printable-invoice) {
+    position: static !important;
+    display: block !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+  .modal-panel:has(#isolated-printable-invoice) {
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    animation: none !important;
   }
 
   /* Specific rule for the invoice container */

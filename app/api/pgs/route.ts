@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
+import { uniqueId, nextSequentialId } from '@/lib/ids';
 import { getDb } from '@/lib/db';
 import { getTodayDateString } from '@/lib/billing-engine';
 
@@ -6,7 +8,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 // GET /api/pgs - List all PGs with live aggregated financial and client statistics
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const db = getDb();
     const today = getTodayDateString();
@@ -88,6 +93,9 @@ export async function GET() {
 
 // POST /api/pgs - Create new PG
 export async function POST(request: Request) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const db = getDb();
@@ -97,9 +105,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'PG Name and Area Location are required' }, { status: 400 });
     }
 
-    const pgCount = db.prepare(`SELECT count(*) as count FROM payment_groups`).get() as any;
-    const nextNum = (pgCount?.count || 0) + 1;
-    const pgId = body.id?.trim() || `PG-${String(nextNum).padStart(3, '0')}`;
+    const pgId = body.id?.trim() || nextSequentialId(db, 'payment_groups', 'PG-', 3);
+    const nextNum = parseInt(pgId.replace(/\D/g, ''), 10) || 1;
     const code = body.code?.trim() || `PG-${body.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4)}-${nextNum}`;
 
     db.prepare(`
@@ -119,9 +126,9 @@ export async function POST(request: Request) {
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'PG_CREATED', 'PAYMENT_GROUP', ?, ?, ?)
+      VALUES (?, ?, 'PG_CREATED', 'PAYMENT_GROUP', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       pgId,
       `Created Payment Group ${body.name} (${code}) in ${body.area_location}`,
       now
@@ -136,13 +143,16 @@ export async function POST(request: Request) {
 
 // PUT /api/pgs - Update PG
 export async function PUT(request: Request) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const db = getDb();
     const now = new Date().toISOString();
 
-    if (!body.id) {
-      return NextResponse.json({ success: false, error: 'PG ID is required' }, { status: 400 });
+    if (!body.id || !body.name?.trim() || !body.code?.trim() || !body.area_location?.trim()) {
+      return NextResponse.json({ success: false, error: 'PG ID, name, code and area are required' }, { status: 400 });
     }
 
     db.prepare(`
@@ -163,9 +173,9 @@ export async function PUT(request: Request) {
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'PG_UPDATED', 'PAYMENT_GROUP', ?, ?, ?)
+      VALUES (?, ?, 'PG_UPDATED', 'PAYMENT_GROUP', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       body.id,
       `Updated Payment Group ${body.name}`,
       now
@@ -180,6 +190,9 @@ export async function PUT(request: Request) {
 
 // DELETE /api/pgs - Delete a payment group
 export async function DELETE(request: Request) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const pgId = searchParams.get('id');
@@ -202,9 +215,9 @@ export async function DELETE(request: Request) {
 
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'PG_DELETED', 'PAYMENT_GROUP', ?, ?, ?)
+      VALUES (?, ?, 'PG_DELETED', 'PAYMENT_GROUP', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       pgId,
       `Deleted Payment Group ${pgId}`,
       new Date().toISOString()

@@ -24,6 +24,8 @@ export default function BackupView({ currentUser }: BackupViewProps) {
       const json = await res.json();
       if (json.success) {
         setAuditLogs(json.logs);
+      } else {
+        setAuditLogs([]);
       }
     } catch (e) {
       console.error(e);
@@ -51,6 +53,8 @@ export default function BackupView({ currentUser }: BackupViewProps) {
       if (json.success) {
         alert('Database re-seeded successfully. Page will reload.');
         window.location.reload();
+      } else {
+        alert(json.error || 'Reset failed');
       }
     } catch (e: any) {
       alert(e.message);
@@ -62,9 +66,9 @@ export default function BackupView({ currentUser }: BackupViewProps) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
-          <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
             <Database className="w-5 h-5 text-sky-600" />
             Database Safety, Backups & Audit Trail
           </h2>
@@ -103,7 +107,7 @@ export default function BackupView({ currentUser }: BackupViewProps) {
             </div>
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">
-            All customer accounts, monthly recurring invoices, payment transactions, and PG assignments are permanently committed to <code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800">data/speedway.db</code>. Backups can be downloaded at any time for zero data-loss disaster recovery.
+            All customer accounts, monthly recurring invoices, payment transactions, and PG assignments are permanently committed to <code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800 whitespace-nowrap">data/speedway.db</code>. Backups can be downloaded at any time for zero data-loss disaster recovery.
           </p>
         </div>
 
@@ -153,7 +157,7 @@ export default function BackupView({ currentUser }: BackupViewProps) {
         </div>
 
         <div className="overflow-x-auto max-h-[400px]">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[720px] text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider sticky top-0">
               <tr>
                 <th className="py-2.5 px-4">Timestamp</th>
@@ -177,7 +181,7 @@ export default function BackupView({ currentUser }: BackupViewProps) {
                       {new Date(log.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                     </td>
                     <td className="py-2.5 px-4">
-                      <span className="font-mono font-bold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded text-[11px]">
+                      <span className="font-mono font-bold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap">
                         {log.action}
                       </span>
                     </td>

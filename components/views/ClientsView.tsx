@@ -17,8 +17,11 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { formatINR } from '@/lib/billing-engine';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
 interface ClientsViewProps {
+  refreshToken?: number;
+  onClearGlobalSearch?: () => void;
   onOpenAddClient: () => void;
   onOpenRecordPayment: (client: any) => void;
   onOpenReminder: (client: any, type: any) => void;
@@ -46,6 +49,8 @@ export default function ClientsView({
   initialFilterLabel = '',
   onSelectPG,
   currentUser,
+  refreshToken = 0,
+  onClearGlobalSearch,
 }: ClientsViewProps) {
   const [clients, setClients] = useState<any[]>([]);
   const [counts, setCounts] = useState<{
@@ -119,15 +124,20 @@ export default function ClientsView({
     }
   };
 
+  const debouncedSearch = useDebouncedValue(search, 250);
+  const requestRef = React.useRef(0);
+
   useEffect(() => {
     fetchClients();
-  }, [search, selectedPG, filterType, dueDate, selectedBillingCycle, sortBy, sortOrder]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, selectedPG, filterType, dueDate, selectedBillingCycle, sortBy, sortOrder, refreshToken]);
 
   const fetchClients = async () => {
+    const requestId = ++requestRef.current;
     setIsLoading(true);
     try {
       const params = new URLSearchParams({
-        q: search,
+        q: debouncedSearch,
         pgId: selectedPG,
         filterType,
         dueDate,
@@ -137,6 +147,7 @@ export default function ClientsView({
       });
       const res = await fetch(`/api/clients?${params}`);
       const json = await res.json();
+      if (requestId !== requestRef.current) return; // a newer request is in flight
       if (json.success) {
         setClients(json.clients);
         if (json.counts) {
@@ -220,9 +231,9 @@ export default function ClientsView({
   return (
     <div className="space-y-4">
       {/* Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
-          <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
             <Users className="w-5 h-5 text-sky-600" />
             Clients Directory & Subscriber Database
             <span className="text-xs px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">
@@ -254,7 +265,7 @@ export default function ClientsView({
       </div>
 
       {/* Quick Filter Pills with live real-time counts */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs font-semibold">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs font-semibold -mx-3 px-3 sm:mx-0 sm:px-0">
         {[
           { id: 'ALL', label: 'All Subscribers', count: counts.all, color: 'text-slate-700 bg-white hover:bg-slate-100' },
           { id: 'ACTIVE', label: 'Active', count: counts.active, color: 'text-blue-700 bg-blue-50/70 hover:bg-blue-100' },
@@ -275,7 +286,7 @@ export default function ClientsView({
                 setDueDate('');
                 setFilterLabel(pill.id === 'ALL' ? '' : pill.label);
               }}
-              className={`px-3 py-1.5 rounded-xl border transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
+              className={`h-9 px-3 rounded-xl border transition-colors whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
                 isActive
                   ? 'bg-slate-900 text-white border-slate-900 shadow-sm font-bold ring-2 ring-slate-900/10'
                   : `border-slate-200 ${pill.color}`
@@ -297,8 +308,8 @@ export default function ClientsView({
       {/* Active Filter Reconciled Banner */}
       {(filterType !== 'ALL' || selectedPG !== 'ALL' || dueDate || search) && (
         <div className="p-3 sm:p-3.5 bg-gradient-to-r from-sky-50 via-blue-50 to-indigo-50 border border-sky-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-xs">
-          <div className="flex items-center gap-2 text-sky-950 font-medium">
-            <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-ping"></span>
+          <div className="flex items-start gap-2 text-sky-950 font-medium min-w-0">
+            <span className="mt-1 w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
             <span>
               <strong>Filtered View:</strong>{' '}
               <span className="font-bold text-sky-900 underline">
@@ -314,7 +325,7 @@ export default function ClientsView({
               )}
               {dueDate && (
                 <span>
-                  {' '}• Due Date: <strong className="font-mono text-slate-900 bg-white/80 px-1.5 py-0.5 rounded border border-sky-200">{dueDate}</strong>
+                  {' '}• Due Date: <strong className="font-mono text-slate-900 bg-white/80 px-1.5 py-0.5 rounded border border-sky-200 whitespace-nowrap">{dueDate}</strong>
                 </span>
               )}
               {search && (
@@ -333,6 +344,7 @@ export default function ClientsView({
               setFilterLabel('');
               setSelectedPG('ALL');
               setSearch('');
+              if (onClearGlobalSearch) onClearGlobalSearch();
               if (onSelectPG) onSelectPG('ALL');
             }}
             className="px-3 py-1 bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 font-bold rounded-xl transition-colors self-start sm:self-auto text-[11px] shadow-sm flex items-center gap-1"
@@ -343,17 +355,18 @@ export default function ClientsView({
       )}
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
           {/* Search Box */}
-          <div className="relative lg:col-span-2">
+          <div className="relative col-span-2 md:col-span-3 lg:col-span-2">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
-              type="text"
-              placeholder="Search by name, ID, phone, PPPoE username, IP..."
+              type="search"
+              enterKeyHint="search"
+              placeholder="Search name, ID, phone, PPPoE, IP…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-medium"
+              className="w-full h-10 pl-10 pr-4 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-medium"
             />
           </div>
 
@@ -362,7 +375,7 @@ export default function ClientsView({
             <select
               value={selectedPG}
               onChange={(e) => handlePGChange(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
+              className="w-full h-10 min-w-0 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
             >
               <option value="ALL">All Payment Groups ({counts.all})</option>
               {pgList.map((pg) => (
@@ -383,7 +396,7 @@ export default function ClientsView({
                 const option = e.target.options[e.target.selectedIndex].text;
                 setFilterLabel(e.target.value === 'ALL' ? '' : option);
               }}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
+              className="w-full h-10 min-w-0 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active Subscribers</option>
@@ -398,11 +411,11 @@ export default function ClientsView({
           </div>
 
           {/* Billing Cycle Filter */}
-          <div>
+          <div className="col-span-2 md:col-span-1">
             <select
               value={selectedBillingCycle}
               onChange={(e) => setSelectedBillingCycle(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
+              className="w-full h-10 min-w-0 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
             >
               <option value="ALL">All Billing Cycles</option>
               <option value="Monthly">Monthly</option>
@@ -483,7 +496,7 @@ export default function ClientsView({
         ) : (
           <>
             {/* Mobile Card List (Visible on phones & small screens) */}
-            <div className="block md:hidden divide-y divide-slate-100">
+            <div className="block lg:hidden divide-y divide-slate-100">
               {clients.map((c) => {
                 const isOverdue = c.daysDiff < 0;
                 const isDueToday = c.daysDiff === 0 && c.payment_status !== 'PAID';
@@ -500,7 +513,7 @@ export default function ClientsView({
                           {c.name}
                         </button>
                         <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                          <span className="font-mono bg-slate-100 px-1 rounded text-slate-700 text-[10px]">{c.id}</span>
+                          <span className="font-mono bg-slate-100 px-1 rounded text-slate-700 text-[10px] whitespace-nowrap">{c.id}</span>
                           <span>•</span>
                           <a href={`tel:${c.mobile}`} className="text-sky-600 font-medium hover:underline">{c.mobile}</a>
                         </div>
@@ -540,7 +553,7 @@ export default function ClientsView({
                       </div>
                       <div className="text-right shrink-0">
                         <span className="text-[10px] text-slate-400 block uppercase font-bold">Rate / Mo</span>
-                        <span className="font-bold text-slate-900 font-mono">{formatINR(c.monthly_price)}</span>
+                        <span className="font-bold text-slate-900 font-mono whitespace-nowrap">{formatINR(c.monthly_price)}</span>
                       </div>
                     </div>
 
@@ -548,7 +561,7 @@ export default function ClientsView({
                     <div className="flex items-center justify-between text-xs pt-0.5">
                       <div>
                         <span className="text-slate-500 text-[11px]">Due: </span>
-                        <span className="font-mono font-bold text-slate-800">{c.payment_due_date}</span>
+                        <span className="font-mono font-bold text-slate-800 whitespace-nowrap">{c.payment_due_date}</span>
                         {isOverdue && (
                           <span className="text-[10px] font-bold text-rose-600 ml-1.5">
                             ({c.daysOverdue}d late)
@@ -609,8 +622,8 @@ export default function ClientsView({
             </div>
 
             {/* Desktop Table (Visible on tablet & desktop) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-4">Client ID & Name</th>
@@ -639,9 +652,9 @@ export default function ClientsView({
                             {c.name}
                           </button>
                           <div className="flex items-center gap-2 mt-0.5 text-slate-500 text-[11px]">
-                            <span className="font-mono text-slate-700 bg-slate-100 px-1 rounded">{c.id}</span>
+                            <span className="font-mono text-slate-700 bg-slate-100 px-1 rounded whitespace-nowrap">{c.id}</span>
                             <span>•</span>
-                            <span className="font-mono">{c.mobile}</span>
+                            <span className="font-mono whitespace-nowrap">{c.mobile}</span>
                           </div>
                         </td>
 

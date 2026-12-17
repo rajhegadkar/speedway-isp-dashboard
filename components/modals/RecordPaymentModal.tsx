@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState, useEffect } from 'react';
 import { X, CreditCard, CheckCircle2, AlertCircle, Building2, User, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -34,6 +35,7 @@ export default function RecordPaymentModal({
   onPaymentSuccess,
   currentUser,
 }: RecordPaymentModalProps) {
+  useModalBehavior(isOpen, onClose);
   const [selectedClientId, setSelectedClientId] = useState('');
   const [invoiceId, setInvoiceId] = useState('');
   const [amount, setAmount] = useState('');
@@ -142,8 +144,8 @@ export default function RecordPaymentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto no-print">
-      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="modal-overlay no-print">
+      <div className="modal-panel max-w-lg" role="dialog" aria-modal="true">
         {/* Modal Header */}
         <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3">
@@ -157,14 +159,15 @@ export default function RecordPaymentModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Form */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 modal-body">
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -266,7 +269,7 @@ export default function RecordPaymentModal({
                 value={transactionRef}
                 onChange={(e) => setTransactionRef(e.target.value)}
                 placeholder="e.g. UPI/20261018/..."
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
               />
             </div>
           </div>
@@ -311,11 +314,11 @@ export default function RecordPaymentModal({
                     <span className="text-[10px] text-amber-800 font-bold block">
                       Auto-filled exact amount:
                     </span>
-                    <strong className="text-sm font-mono text-slate-900 font-black">
+                    <strong className="text-sm font-mono text-slate-900 font-black whitespace-nowrap">
                       {formatINR(parseFloat(amount) || 0)}
                     </strong>
                   </div>
-                  <p className="text-[11px] font-mono text-slate-600 mt-0.5">
+                  <p className="text-[11px] font-mono text-slate-600 mt-0.5 whitespace-nowrap">
                     UPI VPA: <strong>speedwaybroadband@icici</strong>
                   </p>
                   <p className="text-[10px] text-slate-400 mt-1">

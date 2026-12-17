@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { getDb, getSystemSettings } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -9,6 +10,9 @@ export async function GET(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { id } = params;
     const db = getDb();

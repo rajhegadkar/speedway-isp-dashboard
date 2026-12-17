@@ -32,12 +32,13 @@ import PGModal from '@/components/modals/PGModal';
 import StaffModal from '@/components/modals/StaffModal';
 
 interface CustomizeViewProps {
+  refreshToken?: number;
   onOpenAddPG: () => void;
   onRefreshGlobalData?: () => void;
   currentUser?: { id: string; username: string; name: string; role: string } | null;
 }
 
-export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, currentUser }: CustomizeViewProps) {
+export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, currentUser, refreshToken = 0 }: CustomizeViewProps) {
   const isAdmin = currentUser?.role === 'admin';
   const [activeSubTab, setActiveSubTab] = useState<'plans' | 'pgs' | 'staff' | 'business' | 'policies'>('plans');
 
@@ -70,7 +71,8 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
     fetchPGs();
     fetchStaff();
     fetchSettings();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshToken]);
 
   const fetchPlans = async () => {
     try {
@@ -383,7 +385,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="font-extrabold text-slate-900 text-base">{plan.name}</h3>
-                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 whitespace-nowrap">
                             {plan.id}
                           </span>
                         </div>
@@ -429,7 +431,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                       </div>
                       <div className="flex justify-between">
                         <span>GST ({plan.tax_rate || 18}%):</span>
-                        <span className="font-mono text-slate-600">+{formatINR(tax)}</span>
+                        <span className="font-mono text-slate-600 whitespace-nowrap">+{formatINR(tax)}</span>
                       </div>
                       <div className="flex justify-between font-bold text-slate-900 pt-1 border-t border-slate-100">
                         <span>Total with GST:</span>
@@ -489,7 +491,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="font-extrabold text-base text-slate-900">{pg.name}</h3>
-                        <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                        <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap">
                           {pg.code}
                         </span>
                       </div>
@@ -514,7 +516,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                     </div>
                     <div className="text-right">
                       <span className="text-slate-400 block text-[10px] uppercase font-bold">Contact Phone</span>
-                      <a href={`tel:${pg.collector_phone}`} className="text-sky-600 font-mono font-bold hover:underline">
+                      <a href={`tel:${pg.collector_phone}`} className="text-sky-600 font-mono font-bold hover:underline whitespace-nowrap">
                         {pg.collector_phone || 'None'}
                       </a>
                     </div>
@@ -627,7 +629,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                         </div>
                         <div>
                           <h4 className="font-extrabold text-sm text-slate-900">{staff.full_name}</h4>
-                          <span className="text-xs font-mono text-sky-600 font-bold">@{staff.username}</span>
+                          <span className="text-xs font-mono text-sky-600 font-bold whitespace-nowrap">@{staff.username}</span>
                         </div>
                       </div>
 
@@ -646,7 +648,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                     <div className="space-y-1.5 text-xs text-slate-600 mb-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
                       <div className="flex justify-between items-center">
                         <span className="text-slate-400">Mobile Phone:</span>
-                        <span className="font-mono font-semibold text-slate-800">
+                        <span className="font-mono font-semibold text-slate-800 whitespace-nowrap">
                           {staff.phone || 'None set'}
                         </span>
                       </div>
@@ -682,7 +684,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
 
                   {/* Actions (Admin Only) */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-[10px] font-mono text-slate-400">{staff.id}</span>
+                    <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">{staff.id}</span>
                     {isAdmin && (
                       <div className="flex items-center gap-1.5">
                         <button
@@ -771,7 +773,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                 type="text"
                 value={settings.gstin || '07AAAAA0000A1Z5'}
                 onChange={(e) => setSettings({ ...settings, gstin: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold whitespace-nowrap"
               />
             </div>
 
@@ -798,7 +800,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                 required
                 value={settings.support_phone || '+91 98765 43210'}
                 onChange={(e) => setSettings({ ...settings, support_phone: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
               />
             </div>
 
@@ -810,7 +812,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                 type="email"
                 value={settings.support_email || 'billing@speedwaybroadband.in'}
                 onChange={(e) => setSettings({ ...settings, support_email: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
               />
             </div>
 
@@ -836,7 +838,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                   placeholder="e.g. speedwaybroadband@icici"
                   value={settings.upi_id || 'speedwaybroadband@icici'}
                   onChange={(e) => setSettings({ ...settings, upi_id: e.target.value })}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold text-sky-700"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold text-sky-700 whitespace-nowrap"
                 />
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
@@ -894,7 +896,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                 min={0}
                 value={settings.late_fee_amount || '50'}
                 onChange={(e) => setSettings({ ...settings, late_fee_amount: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold text-rose-600"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono font-bold text-rose-600 whitespace-nowrap"
               />
             </div>
 
@@ -907,7 +909,7 @@ export default function CustomizeView({ onOpenAddPG, onRefreshGlobalData, curren
                 min={0}
                 value={settings.grace_period_days || '3'}
                 onChange={(e) => setSettings({ ...settings, grace_period_days: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
               />
             </div>
           </div>

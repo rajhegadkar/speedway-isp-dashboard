@@ -58,6 +58,10 @@ export default function OverdueTable({
   else displayedList = [...list15Plus, ...list8to15, ...list1to7];
 
   const totalOverdueCount = list1to7.length + list8to15.length + list15Plus.length;
+  const [expanded, setExpanded] = useState(false);
+  const PREVIEW = 6;
+  const fullCount = displayedList.length;
+  if (!expanded) displayedList = displayedList.slice(0, PREVIEW);
 
   const handleFilterDirectory = () => {
     if (!onViewAllOverdue) return;
@@ -72,28 +76,28 @@ export default function OverdueTable({
       {/* Header & Tabs */}
       <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-rose-500 text-white flex items-center justify-center shadow-md shadow-rose-500/20">
+          <div className="w-9 h-9 rounded-xl bg-rose-500 text-white flex items-center justify-center shadow-md shrink-0 shadow-rose-500/20">
             <AlertTriangle className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              Overdue Collections & Critical Follow-ups
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-1">
+              Overdue Collections
               <span className="px-2 py-0.5 text-xs font-black rounded-full bg-rose-100 text-rose-800">
                 {totalOverdueCount} Clients
               </span>
             </h3>
             <p className="text-xs text-slate-500">
-              Clients past their billing due date requiring immediate collection or reminder
+              Clients past their due date that need collection or a reminder
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Bucket filter pills */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-600">
+          <div className="grid grid-cols-4 sm:flex sm:items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-600 w-full sm:w-auto" role="tablist">
             <button
               onClick={() => setActiveBucket('ALL')}
-              className={`px-3 py-1 rounded-lg transition-all ${
+              className={`h-8 px-2 sm:px-3 rounded-lg transition-colors whitespace-nowrap ${
                 activeBucket === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'hover:text-slate-900'
               }`}
             >
@@ -101,7 +105,7 @@ export default function OverdueTable({
             </button>
             <button
               onClick={() => setActiveBucket('1-7')}
-              className={`px-3 py-1 rounded-lg transition-all ${
+              className={`h-8 px-2 sm:px-3 rounded-lg transition-colors whitespace-nowrap ${
                 activeBucket === '1-7' ? 'bg-rose-50 text-rose-700 shadow-sm font-bold' : 'hover:text-slate-900'
               }`}
             >
@@ -109,7 +113,7 @@ export default function OverdueTable({
             </button>
             <button
               onClick={() => setActiveBucket('8-15')}
-              className={`px-3 py-1 rounded-lg transition-all ${
+              className={`h-8 px-2 sm:px-3 rounded-lg transition-colors whitespace-nowrap ${
                 activeBucket === '8-15' ? 'bg-rose-100 text-rose-800 shadow-sm font-bold' : 'hover:text-slate-900'
               }`}
             >
@@ -117,7 +121,7 @@ export default function OverdueTable({
             </button>
             <button
               onClick={() => setActiveBucket('15+')}
-              className={`px-3 py-1 rounded-lg transition-all ${
+              className={`h-8 px-2 sm:px-3 rounded-lg transition-colors whitespace-nowrap ${
                 activeBucket === '15+' ? 'bg-rose-600 text-white shadow-sm font-bold' : 'hover:text-slate-900'
               }`}
             >
@@ -131,7 +135,7 @@ export default function OverdueTable({
               className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl border border-rose-200 transition-colors flex items-center gap-1 shadow-sm"
               title="Open client directory filtered by this overdue bucket"
             >
-              <span>Filter Directory</span>
+              <span>Open in Clients</span>
               <span className="text-base leading-none">→</span>
             </button>
           )}
@@ -149,7 +153,7 @@ export default function OverdueTable({
         ) : (
           <>
             {/* Mobile Card List (Visible on phones & small screens) */}
-            <div className="block md:hidden divide-y divide-slate-100">
+            <div className="block lg:hidden divide-y divide-slate-100">
               {displayedList.map((client) => {
                 const isCritical = client.daysOverdue > 15;
                 const isMedium = client.daysOverdue >= 8 && client.daysOverdue <= 15;
@@ -165,7 +169,7 @@ export default function OverdueTable({
                           {client.name}
                         </button>
                         <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                          <span className="font-mono bg-slate-100 px-1 rounded text-slate-700 text-[10px]">{client.id}</span>
+                          <span className="font-mono bg-slate-100 px-1 rounded text-slate-700 text-[10px] whitespace-nowrap">{client.id}</span>
                           <span>•</span>
                           <a href={`tel:${client.mobile}`} className="text-sky-600 font-medium hover:underline">{client.mobile}</a>
                         </div>
@@ -173,7 +177,7 @@ export default function OverdueTable({
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
                           isCritical
-                            ? 'bg-rose-600 text-white border-rose-700 animate-pulse'
+                            ? 'bg-rose-600 text-white border-rose-700 '
                             : isMedium
                             ? 'bg-rose-100 text-rose-800 border-rose-300'
                             : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -191,13 +195,13 @@ export default function OverdueTable({
                       </div>
                       <div className="text-right shrink-0">
                         <span className="text-[10px] text-slate-400 block uppercase font-bold">Amount Due</span>
-                        <span className="font-black text-rose-600 font-mono text-sm">{formatINR(client.monthly_price)}</span>
+                        <span className="font-black text-rose-600 font-mono text-sm whitespace-nowrap">{formatINR(client.monthly_price)}</span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <span className="text-[11px] text-slate-500">
-                        Due: <strong className="font-mono text-slate-700">{client.payment_due_date}</strong>
+                        Due: <strong className="font-mono text-slate-700 whitespace-nowrap">{client.payment_due_date}</strong>
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -222,8 +226,8 @@ export default function OverdueTable({
             </div>
 
             {/* Desktop Table View (Visible on tablet & desktop) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-4">Client ID & Name</th>
@@ -254,7 +258,7 @@ export default function OverdueTable({
                             </button>
                           </div>
                           <div className="flex items-center gap-2 mt-0.5 text-slate-500 text-[11px]">
-                            <span className="font-mono bg-slate-100 px-1 rounded text-slate-700">{client.id}</span>
+                            <span className="font-mono bg-slate-100 px-1 rounded text-slate-700 whitespace-nowrap">{client.id}</span>
                             <span>•</span>
                             <a href={`tel:${client.mobile}`} className="hover:underline flex items-center gap-0.5">
                               <Phone className="w-2.5 h-2.5" />
@@ -276,22 +280,22 @@ export default function OverdueTable({
 
                         {/* Due Date */}
                         <td className="py-3.5 px-4">
-                          <span className="font-mono text-slate-700 font-semibold">{client.payment_due_date}</span>
+                          <span className="font-mono text-slate-700 font-semibold whitespace-nowrap">{client.payment_due_date}</span>
                         </td>
 
                         {/* Days Overdue Tag */}
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border ${
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${
                               isCritical
-                                ? 'bg-rose-600 text-white border-rose-700 animate-pulse'
+                                ? 'bg-rose-600 text-white border-rose-700 '
                                 : isMedium
                                 ? 'bg-rose-100 text-rose-800 border-rose-300'
                                 : 'bg-rose-50 text-rose-700 border-rose-200'
                             }`}
                           >
                             {isCritical && <ShieldAlert className="w-3 h-3" />}
-                            {client.daysOverdue} days late
+                            {client.daysOverdue}d late
                           </span>
                         </td>
 
@@ -338,6 +342,15 @@ export default function OverdueTable({
                 </tbody>
               </table>
             </div>
+            {fullCount > PREVIEW && (
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                className="w-full h-11 border-t border-slate-100 text-xs font-bold text-sky-700 hover:bg-sky-50 transition-colors"
+              >
+                {expanded ? 'Show fewer' : `Show all ${fullCount} overdue clients`}
+              </button>
+            )}
           </>
         )}
       </div>

@@ -37,18 +37,18 @@ export default function RecentPaymentsWidget({ payments, onViewCustomer }: Recen
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden p-4 sm:p-5">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shrink-0 shadow-emerald-600/20">
             <CheckCircle2 className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900">Recent Payment Collections</h3>
-            <p className="text-xs text-slate-500">Live audit of verified incoming client subscriptions</p>
+            <h3 className="text-sm sm:text-base font-bold text-slate-900">Recent Collections</h3>
+            <p className="text-xs text-slate-500 truncate">Latest payments recorded by your team</p>
           </div>
         </div>
-        <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-          Live Sync
+        <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
+          {payments.length} latest
         </span>
       </div>
 
@@ -57,13 +57,20 @@ export default function RecentPaymentsWidget({ payments, onViewCustomer }: Recen
           <p className="text-center py-8 text-xs text-slate-400">No payment receipts logged yet.</p>
         ) : (
           payments.map((p) => (
-            <div key={p.id} className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50/60 px-2 rounded-xl transition-colors">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
+            <div
+              key={p.id}
+              role={onViewCustomer ? 'button' : undefined}
+              tabIndex={onViewCustomer ? 0 : undefined}
+              onClick={() => onViewCustomer && (p as any).customer_id && onViewCustomer((p as any).customer_id)}
+              onKeyDown={(e) => e.key === 'Enter' && onViewCustomer && onViewCustomer((p as any).customer_id)}
+              className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50/60 px-2 rounded-xl transition-colors cursor-pointer"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 min-w-0">
                   <span className="font-bold text-slate-900 text-xs sm:text-sm truncate">
                     {p.customer_name}
                   </span>
-                  <span className="font-mono text-[10px] px-1 py-0.5 rounded bg-slate-100 text-slate-600">
+                  <span className="font-mono text-[10px] px-1 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0 hidden xs:inline whitespace-nowrap">
                     {p.id}
                   </span>
                 </div>

@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
+import { uniqueId } from '@/lib/ids';
 import { getDb } from '@/lib/db';
-import { getTodayDateString } from '@/lib/billing-engine';
+import { getTodayDateString, billingPeriodLabel } from '@/lib/billing-engine';
+import { nextSequentialId, money } from '@/lib/ids';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 // GET /api/invoices - List invoices with filters
 export async function GET(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const pgId = searchParams.get('pgId') || 'ALL';
@@ -35,7 +41,11 @@ export async function GET(request: Request) {
       params.push(pgId);
     }
 
-    if (status !== 'ALL') {
+    if (status === 'OVERDUE') {
+      // Any invoice with a balance that is past its due date
+      sql += ` AND i.balance_due > 0 AND i.due_date < ?`;
+      params.push(getTodayDateString());
+    } else if (status !== 'ALL') {
       sql += ` AND i.payment_status = ?`;
       params.push(status);
     }
@@ -64,6 +74,9 @@ export async function GET(request: Request) {
 
 // POST /api/invoices - Generate Single or Batch Invoices with GST & Without GST options
 export async function POST(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const { mode, customer_id, billing_period, pg_id, include_gst, bill_type } = body;
@@ -71,7 +84,7 @@ export async function POST(request: Request) {
     const today = getTodayDateString();
     const now = new Date().toISOString();
 
-    const period = billing_period || new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' });
+    const period = (typeof billing_period === 'string' && billing_period.trim()) || billingPeriodLabel(today);
 
     // Determine GST flag: default true unless explicitly specified false or 'WITHOUT_GST'
     const isGst = (include_gst === false || bill_type === 'WITHOUT_GST') ? 0 : 1;
@@ -104,17 +117,16 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Customer not found' }, { status: 404 });
       }
 
-      const invoiceCount = db.prepare(`SELECT count(*) as count FROM invoices`).get() as any;
-      const invoiceId = `INV-2026-${String((invoiceCount?.count || 0) + 1001).padStart(4, '0')}`;
-      const baseAmount = client.base_price;
-      const discount = body.discount || 0;
-      const lateFee = body.late_fee || 0;
-      const taxable = Math.max(0, baseAmount - discount);
+      const invoiceId = nextSequentialId(db, 'invoices', `INV-${today.slice(0, 4)}-`, 4, 1001);
+      const baseAmount = money(client.base_price);
+      const discount = Math.max(0, money(body.discount || 0));
+      const lateFee = Math.max(0, money(body.late_fee || 0));
+      const taxable = Math.max(0, money(baseAmount - discount));
 
       // Tax calculation based on isGst
-      const taxRate = isGst === 1 ? (client.tax_rate || 18.0) : 0;
-      const taxAmount = isGst === 1 ? (taxable * taxRate) / 100 : 0;
-      const totalAmount = taxable + taxAmount + lateFee;
+      const taxRate = isGst === 1 ? (client.tax_rate ?? 18.0) : 0;
+      const taxAmount = isGst === 1 ? money((taxable * taxRate) / 100) : 0;
+      const totalAmount = money(taxable + taxAmount + lateFee);
 
       db.prepare(`
         INSERT INTO invoices (
@@ -149,9 +161,9 @@ export async function POST(request: Request) {
       // Audit log
       db.prepare(`
         INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-        VALUES (?, 'Speedway Admin', 'INVOICE_GENERATED', 'INVOICE', ?, ?, ?)
+        VALUES (?, ?, 'INVOICE_GENERATED', 'INVOICE', ?, ?, ?)
       `).run(
-        `AUD-${Date.now()}`,
+        uniqueId('AUD'), auth.name,
         invoiceId,
         `Generated invoice ${invoiceId} for ${client.name} (${period}) total ₹${totalAmount} (Type: ${isGst ? 'With GST' : 'Without GST'})`,
         now
@@ -184,6 +196,8 @@ export async function POST(request: Request) {
       let generatedCount = 0;
       let skippedCount = 0;
 
+      db.exec('BEGIN IMMEDIATE TRANSACTION;');
+      try {
       for (const client of activeClients) {
         // Check if invoice exists
         const exists = db.prepare(`
@@ -195,12 +209,11 @@ export async function POST(request: Request) {
           continue;
         }
 
-        const invoiceCount = db.prepare(`SELECT count(*) as count FROM invoices`).get() as any;
-        const invoiceId = `INV-2026-${String((invoiceCount?.count || 0) + 1001).padStart(4, '0')}`;
-        const baseAmount = client.base_price;
-        const taxRate = isGst === 1 ? (client.tax_rate || 18.0) : 0;
-        const taxAmount = isGst === 1 ? (baseAmount * taxRate) / 100 : 0;
-        const totalAmount = baseAmount + taxAmount;
+        const invoiceId = nextSequentialId(db, 'invoices', `INV-${today.slice(0, 4)}-`, 4, 1001);
+        const baseAmount = money(client.base_price);
+        const taxRate = isGst === 1 ? (client.tax_rate ?? 18.0) : 0;
+        const taxAmount = isGst === 1 ? money((baseAmount * taxRate) / 100) : 0;
+        const totalAmount = money(baseAmount + taxAmount);
 
         db.prepare(`
           INSERT INTO invoices (
@@ -232,13 +245,18 @@ export async function POST(request: Request) {
 
         generatedCount++;
       }
+        db.exec('COMMIT;');
+      } catch (txErr) {
+        try { db.exec('ROLLBACK;'); } catch (_) {}
+        throw txErr;
+      }
 
       // Audit log
       db.prepare(`
         INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-        VALUES (?, 'Speedway Admin', 'BATCH_INVOICE_RUN', 'INVOICES', 'BATCH', ?, ?)
+        VALUES (?, ?, 'BATCH_INVOICE_RUN', 'INVOICES', 'BATCH', ?, ?)
       `).run(
-        `AUD-${Date.now()}`,
+        uniqueId('AUD'), auth.name,
         `Batch generated ${generatedCount} invoices (${isGst ? 'With GST' : 'Without GST'}) for period ${period}. Skipped ${skippedCount} existing.`,
         now
       );

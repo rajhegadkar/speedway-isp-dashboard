@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState, useEffect } from 'react';
 import { 
   X, 
@@ -28,6 +29,7 @@ export default function StaffModal({
   staffToEdit,
   mode = 'create',
 }: StaffModalProps) {
+  useModalBehavior(isOpen, onClose);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -70,13 +72,13 @@ export default function StaffModal({
         setErrorMessage('Full Name, Username, and Password are required');
         return;
       }
-      if (password.trim().length < 4) {
-        setErrorMessage('Password must be at least 4 characters long');
+      if (password.trim().length < 6) {
+        setErrorMessage('Password must be at least 6 characters long');
         return;
       }
     } else if (mode === 'reset_password') {
-      if (!password.trim() || password.trim().length < 4) {
-        setErrorMessage('Please enter a new password of at least 4 characters');
+      if (!password.trim() || password.trim().length < 6) {
+        setErrorMessage('Please enter a new password of at least 6 characters');
         return;
       }
     } else if (mode === 'edit') {
@@ -147,8 +149,8 @@ export default function StaffModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto no-print">
-      <div className="bg-white rounded-2xl max-w-md w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+    <div className="modal-overlay no-print">
+      <div className="modal-panel max-w-md" role="dialog" aria-modal="true">
         
         {/* Header */}
         <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between shrink-0">
@@ -175,14 +177,15 @@ export default function StaffModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 modal-body">
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -194,7 +197,7 @@ export default function StaffModal({
             <div className="space-y-3">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                 <span className="text-slate-500 block text-[10px] uppercase font-bold">User Account</span>
-                <p className="font-bold text-slate-800">{staffToEdit?.full_name} (<code className="text-sky-700 font-mono">@{staffToEdit?.username}</code>)</p>
+                <p className="font-bold text-slate-800">{staffToEdit?.full_name} (<code className="text-sky-700 font-mono whitespace-nowrap">@{staffToEdit?.username}</code>)</p>
                 <p className="text-slate-500 text-[11px]">Role: <span className="uppercase font-semibold">{staffToEdit?.role}</span></p>
               </div>
 
@@ -205,10 +208,10 @@ export default function StaffModal({
                 <input
                   type="password"
                   required
-                  placeholder="Enter at least 4 characters"
+                  placeholder="Enter at least 6 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                 />
               </div>
             </div>
@@ -240,7 +243,7 @@ export default function StaffModal({
                       placeholder="e.g. rajesh_collector"
                       value={username}
                       onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                      className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                      className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                     />
                   </div>
 
@@ -251,10 +254,10 @@ export default function StaffModal({
                     <input
                       type="password"
                       required
-                      placeholder="Min 4 chars"
+                      placeholder="Min 6 chars"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                      className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                     />
                   </div>
                 </div>
@@ -269,7 +272,7 @@ export default function StaffModal({
                   placeholder="+91 98765 43210"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                 />
               </div>
 

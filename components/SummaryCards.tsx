@@ -35,15 +35,16 @@ interface Metrics {
 
 interface SummaryCardsProps {
   metrics: Metrics;
+  isLoading?: boolean;
   onFilterClick?: (filterKey: string, targetTab?: string, label?: string) => void;
 }
 
-export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsProps) {
+export default function SummaryCards({ metrics, onFilterClick, isLoading = false }: SummaryCardsProps) {
   const cards = [
     {
       title: 'Active Clients',
       value: metrics.totalActiveClients,
-      subtext: 'Operational links (Blue)',
+      subtext: 'Operational links',
       icon: UserCheck,
       cardBg: 'bg-white border-slate-200 hover:border-blue-400',
       iconBg: 'bg-blue-600 text-white shadow-blue-600/20',
@@ -55,7 +56,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Due Today',
       value: metrics.totalClientsDueToday,
-      subtext: 'Requires collection (Orange)',
+      subtext: 'Requires collection',
       icon: Clock,
       cardBg: metrics.totalClientsDueToday > 0 ? 'bg-amber-50/70 border-amber-300 ring-1 ring-amber-300 hover:border-amber-400' : 'bg-white border-slate-200 hover:border-amber-400',
       iconBg: 'bg-amber-500 text-white shadow-amber-500/20',
@@ -68,7 +69,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Overdue Clients',
       value: metrics.totalOverdueClients,
-      subtext: 'Immediate action (Red)',
+      subtext: 'Immediate action',
       icon: AlertTriangle,
       cardBg: metrics.totalOverdueClients > 0 ? 'bg-rose-50/70 border-rose-300 ring-1 ring-rose-300 hover:border-rose-400' : 'bg-white border-slate-200 hover:border-rose-400',
       iconBg: 'bg-rose-600 text-white shadow-rose-600/20',
@@ -81,7 +82,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Paid This Month',
       value: metrics.totalPaidClientsThisMonth,
-      subtext: 'Settled this cycle (Green)',
+      subtext: 'Settled this cycle',
       icon: CheckCircle2,
       cardBg: 'bg-white border-slate-200 hover:border-emerald-400',
       iconBg: 'bg-emerald-500 text-white shadow-emerald-500/20',
@@ -105,7 +106,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Inactive / Off',
       value: metrics.totalInactiveClients,
-      subtext: 'Dormant links (Grey)',
+      subtext: 'Dormant links',
       icon: UserX,
       cardBg: 'bg-white border-slate-200 hover:border-gray-400',
       iconBg: 'bg-gray-400 text-white shadow-gray-400/20',
@@ -130,7 +131,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Total Collected',
       value: formatINR(metrics.totalAmountCollectedThisMonth),
-      subtext: 'Realized receipts (Green)',
+      subtext: 'Realized receipts',
       icon: Wallet,
       cardBg: 'bg-emerald-50/40 border-emerald-200 hover:border-emerald-400',
       iconBg: 'bg-emerald-600 text-white shadow-emerald-600/20',
@@ -143,7 +144,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Total Outstanding',
       value: formatINR(metrics.totalOutstandingAmount),
-      subtext: 'Pending arrears (Red)',
+      subtext: 'Pending arrears',
       icon: TrendingDown,
       cardBg: 'bg-rose-50/40 border-rose-200 hover:border-rose-400',
       iconBg: 'bg-rose-600 text-white shadow-rose-600/20',
@@ -156,7 +157,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Expiring in 7 Days',
       value: metrics.clientsExpiringSoon,
-      subtext: 'Approaching due (Orange)',
+      subtext: 'Approaching due',
       icon: Clock,
       cardBg: 'bg-white border-slate-200 hover:border-orange-400',
       iconBg: 'bg-orange-500 text-white shadow-orange-500/20',
@@ -168,7 +169,7 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
     {
       title: 'Plans Expiring Today',
       value: metrics.plansExpiringToday,
-      subtext: 'Renew today (Orange)',
+      subtext: 'Renew today',
       icon: Flame,
       cardBg: 'bg-white border-slate-200 hover:border-amber-400',
       iconBg: 'bg-amber-600 text-white shadow-amber-600/20',
@@ -192,42 +193,47 @@ export default function SummaryCards({ metrics, onFilterClick }: SummaryCardsPro
   ];
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2 sm:gap-3.5">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-2 sm:gap-3">
       {cards.map((card, idx) => {
         const Icon = card.icon;
         return (
-          <div
+          <button
+            type="button"
             key={idx}
             onClick={() => onFilterClick && onFilterClick(card.filterKey, card.targetTab, card.label)}
-            title={`Click to filter: ${card.label}`}
-            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border transition-all duration-200 shadow-xs hover:shadow-md cursor-pointer flex flex-col justify-between group ${
+            aria-label={`${card.title}: ${card.value}. Open ${card.label}`}
+            className={`text-left p-3 sm:p-3.5 rounded-xl sm:rounded-2xl border transition-[box-shadow,border-color,transform] duration-200 shadow-xs hover:shadow-md active:scale-[0.98] flex flex-col justify-between group min-w-0 ${
               card.cardBg || 'bg-white border-slate-200'
             }`}
           >
-            <div>
-              <div className="flex items-center justify-between gap-1 mb-1.5 sm:mb-2">
-                <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">
+            <div className="w-full">
+              <div className="flex items-start justify-between gap-1.5 mb-1.5 sm:mb-2">
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wide leading-tight line-clamp-2">
                   {card.title}
                 </span>
-                <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs transition-transform group-hover:scale-110 ${card.iconBg}`}>
+                <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs transition-transform group-hover:scale-110 ${card.iconBg}`}>
                   <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-              </div>
-
-              <div className="mt-0.5 sm:mt-1">
-                <span className={`font-black tracking-tight block truncate font-mono ${card.valueColor || 'text-slate-900'} ${
-                  card.isCurrency ? 'text-sm xs:text-base sm:text-lg lg:text-xl' : 'text-lg xs:text-2xl lg:text-3xl'
-                }`}>
-                  {card.value}
                 </span>
               </div>
+
+              {isLoading ? (
+                <span className="block h-7 sm:h-8 w-2/3 rounded-lg bg-slate-200/80 animate-pulse" />
+              ) : (
+                <span
+                  className={`font-black tracking-tight block truncate tabular-nums ${card.valueColor || 'text-slate-900'} ${
+                    card.isCurrency ? 'text-base sm:text-lg lg:text-xl' : 'text-2xl lg:text-3xl'
+                  }`}
+                >
+                  {card.value}
+                </span>
+              )}
             </div>
 
-            <div className="mt-1.5 sm:mt-2 pt-1 sm:pt-1.5 border-t border-slate-100 flex items-center justify-between text-[9px] sm:text-[10px] text-slate-500">
+            <div className="w-full mt-1.5 sm:mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] sm:text-[11px] text-slate-500">
               <span className="truncate">{card.subtext}</span>
-              <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors shrink-0 ml-1" />
+              <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors shrink-0 ml-1" />
             </div>
-          </div>
+          </button>
         );
       })}
     </div>

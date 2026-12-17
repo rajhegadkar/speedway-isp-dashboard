@@ -42,6 +42,44 @@ export function getDaysDifference(targetDateStr: string, todayStr?: string): num
   return Math.round(diffTime / (1000 * 60 * 60 * 24));
 }
 
+export type DueBucket = 'PAID' | 'OVERDUE' | 'DUE_TODAY' | 'DUE_SOON' | 'UPCOMING';
+
+/**
+ * Single source of truth for "is this client due?" used by the dashboard,
+ * the client directory counts and the reminder center.
+ */
+export function classifyDue(paymentStatus: string, dueDateStr: string, todayStr?: string): { bucket: DueBucket; daysDiff: number } {
+  const daysDiff = dueDateStr ? getDaysDifference(dueDateStr, todayStr) : 0;
+  if (paymentStatus === 'PAID' && daysDiff > 0) return { bucket: 'PAID', daysDiff };
+  if (paymentStatus === 'PAID' && !dueDateStr) return { bucket: 'PAID', daysDiff };
+  if (daysDiff < 0) return { bucket: 'OVERDUE', daysDiff };
+  if (daysDiff === 0) return { bucket: 'DUE_TODAY', daysDiff };
+  if (paymentStatus === 'PAID') return { bucket: 'PAID', daysDiff };
+  if (daysDiff <= 7) return { bucket: 'DUE_SOON', daysDiff };
+  return { bucket: 'UPCOMING', daysDiff };
+}
+
+/** Returns YYYY-MM for `monthsBack` months before the given YYYY-MM-DD date. */
+export function shiftMonth(todayStr: string, monthsBack: number): string {
+  const [y, m] = todayStr.split('-').map((v) => parseInt(v, 10));
+  const d = new Date(Date.UTC(y, m - 1 - monthsBack, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/** "2026-12" -> "Dec 26" */
+export function formatMonthLabel(yearMonth: string): string {
+  const [y, m] = yearMonth.split('-').map((v) => parseInt(v, 10));
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  return d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }) + ' ' + String(y).slice(2);
+}
+
+/** Billing period label for a date, e.g. "Dec 2026" (always computed in IST). */
+export function billingPeriodLabel(dateStr?: string): string {
+  const base = dateStr || getTodayDateString();
+  const [y, m] = base.split('-').map((v) => parseInt(v, 10));
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 /**
  * Categorizes client due date status
  */
@@ -187,17 +225,19 @@ export function composeReminderMessage(
     invoiceNo?: string;
     pgName?: string;
     planName?: string;
-  }
+  },
+  company?: { name?: string; helpline?: string; upiId?: string }
 ): { message: string; whatsappUrl: string } {
-  const ispName = 'Speedway Broadband Services';
-  const helpline = '+91 98765 43210';
+  const ispName = company?.name || 'Speedway Broadband Services';
+  const helpline = company?.helpline || '+91 98765 43210';
+  const upiId = company?.upiId || 'speedwaybroadband@icici';
   let message = '';
 
   const formattedAmount = formatINR(data.amount);
 
   switch (type) {
     case 'UPCOMING':
-      message = `Hello ${data.customerName}, your internet bill for plan ${data.planName || 'Broadband'} of ${formattedAmount} is due on ${data.dueDate}. Please make the payment on time to enjoy uninterrupted high-speed internet. You can pay via UPI to speedwaybroadband@upi or contact your local collection point (${data.pgName || 'Main Office'}). Thank you, ${ispName}. Helpline: ${helpline}`;
+      message = `Hello ${data.customerName}, your internet bill for plan ${data.planName || 'Broadband'} of ${formattedAmount} is due on ${data.dueDate}. Please make the payment on time to enjoy uninterrupted high-speed internet. You can pay via UPI to ${upiId} or contact your local collection point (${data.pgName || 'Main Office'}). Thank you, ${ispName}. Helpline: ${helpline}`;
       break;
     case 'DUE_TODAY':
       message = `*URGENT: Bill Due Today*\nHello ${data.customerName}, your broadband bill of ${formattedAmount} (Inv #${data.invoiceNo || 'PENDING'}) is due TODAY (${data.dueDate}). Kindly complete the payment before 9:00 PM to avoid late fee charges or automated speed throttling. Thank you, ${ispName}. Support: ${helpline}`;
@@ -216,7 +256,7 @@ export function composeReminderMessage(
   const encoded = encodeURIComponent(message);
   return {
     message,
-    whatsappUrl: `https://api.whatsapp.com/send?phone=${data.customerName}&text=${encoded}`, // Will replace with phone
+    whatsappUrl: `https://api.whatsapp.com/send?text=${encoded}`,
   };
 }
 

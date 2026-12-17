@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState } from 'react';
 import { X, UserPlus, Eye, EyeOff, CheckCircle2, AlertCircle, Wifi, Shield } from 'lucide-react';
 import { getTodayDateString } from '@/lib/billing-engine';
@@ -35,6 +36,7 @@ export default function AddClientModal({
   planList,
   onClientCreated,
 }: AddClientModalProps) {
+  useModalBehavior(isOpen, onClose);
   const today = getTodayDateString();
 
   const [name, setName] = useState('');
@@ -130,8 +132,8 @@ export default function AddClientModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto no-print">
-      <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden my-auto sm:my-8 animate-in fade-in zoom-in-95 duration-150">
+    <div className="modal-overlay no-print">
+      <div className="modal-panel max-w-2xl" role="dialog" aria-modal="true">
         {/* Header */}
         <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3">
@@ -145,14 +147,15 @@ export default function AddClientModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 modal-body">
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -190,7 +193,7 @@ export default function AddClientModal({
                   placeholder="10-digit mobile"
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                 />
               </div>
 
@@ -203,7 +206,7 @@ export default function AddClientModal({
                   placeholder="Same as mobile if blank"
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                 />
               </div>
 
@@ -305,7 +308,7 @@ export default function AddClientModal({
                     min={1}
                     value={customDays}
                     onChange={(e) => setCustomDays(parseInt(e.target.value, 10))}
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                   />
                 </div>
               )}
@@ -370,7 +373,7 @@ export default function AddClientModal({
                   type="text"
                   value={pppoeUser}
                   onChange={(e) => setPppoeUser(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                 />
               </div>
 
@@ -383,7 +386,7 @@ export default function AddClientModal({
                     type={showPassword ? 'text' : 'password'}
                     value={pppoePass}
                     onChange={(e) => setPppoePass(e.target.value)}
-                    className="w-full px-3 py-2 pr-10 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                    className="w-full px-3 py-2 pr-10 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                   />
                   <button
                     type="button"
@@ -417,7 +420,7 @@ export default function AddClientModal({
                   placeholder="e.g. 103.140.88.42"
                   value={staticIp}
                   onChange={(e) => setStaticIp(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono whitespace-nowrap"
                 />
               </div>
 

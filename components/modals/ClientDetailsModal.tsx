@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState, useEffect } from 'react';
 import { 
   X, 
@@ -43,6 +44,7 @@ export default function ClientDetailsModal({
   onClientStatusChanged,
   currentUser,
 }: ClientDetailsModalProps) {
+  useModalBehavior(isOpen, onClose);
   const [data, setData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -101,8 +103,8 @@ export default function ClientDetailsModal({
   const payments = data?.payments || [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto no-print">
-      <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden my-auto sm:my-6 animate-in fade-in zoom-in-95 duration-150">
+    <div className="modal-overlay no-print">
+      <div className="modal-panel max-w-3xl" role="dialog" aria-modal="true">
         
         {/* Header */}
         <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between shrink-0 gap-2">
@@ -113,7 +115,7 @@ export default function ClientDetailsModal({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h3 className="font-extrabold text-sm sm:text-lg truncate">{client?.name || 'Loading...'}</h3>
-                <span className="font-mono text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded bg-slate-800 text-sky-400 font-bold shrink-0">
+                <span className="font-mono text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded bg-slate-800 text-sky-400 font-bold shrink-0 whitespace-nowrap">
                   {clientId}
                 </span>
               </div>
@@ -134,7 +136,8 @@ export default function ClientDetailsModal({
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              aria-label="Close"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -148,14 +151,14 @@ export default function ClientDetailsModal({
             <p className="text-sm font-semibold">Loading client records...</p>
           </div>
         ) : (
-          <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 overflow-y-auto flex-1">
+          <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 modal-body">
             {/* Top Status & Quick Action Banner */}
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
                   Current Status
                 </span>
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span
                     className={`px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
                       client.payment_status === 'PAID'
@@ -183,12 +186,12 @@ export default function ClientDetailsModal({
               </div>
 
               {/* Action buttons: Suspend / Reconnect */}
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
                 {client.connection_status === 'ACTIVE' ? (
                   <button
                     disabled={isUpdatingStatus}
                     onClick={() => handleToggleConnectionStatus('SUSPENDED')}
-                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                    className="min-h-[40px] px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
                   >
                     <Power className="w-3.5 h-3.5" />
                     <span>Suspend Line</span>
@@ -197,7 +200,7 @@ export default function ClientDetailsModal({
                   <button
                     disabled={isUpdatingStatus}
                     onClick={() => handleToggleConnectionStatus('ACTIVE')}
-                    className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                    className="min-h-[40px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
                   >
                     <Power className="w-3.5 h-3.5" />
                     <span>Reactivate Line</span>
@@ -206,7 +209,7 @@ export default function ClientDetailsModal({
 
                 <button
                   onClick={() => onOpenReminder(client, client.payment_status === 'OVERDUE' ? 'OVERDUE' : 'DUE_TODAY')}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                  className="min-h-[40px] px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Send WhatsApp</span>
@@ -224,7 +227,7 @@ export default function ClientDetailsModal({
                 </h4>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Plan:</span>
-                  <span className="font-bold text-slate-900">{client.plan_name} ({client.speed_mbps} Mbps)</span>
+                  <span className="font-bold text-slate-900 text-right pl-3">{client.plan_name} ({client.speed_mbps} Mbps)</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Monthly Rate:</span>
@@ -236,11 +239,11 @@ export default function ClientDetailsModal({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Next Payment Due:</span>
-                  <span className="font-bold text-amber-700 font-mono">{client.payment_due_date}</span>
+                  <span className="font-bold text-amber-700 font-mono whitespace-nowrap">{client.payment_due_date}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Last Payment Date:</span>
-                  <span className="font-mono text-slate-800">{client.last_payment_date || 'None'}</span>
+                  <span className="font-mono text-slate-800 whitespace-nowrap">{client.last_payment_date || 'None'}</span>
                 </div>
               </div>
 
@@ -252,19 +255,19 @@ export default function ClientDetailsModal({
                 </h4>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Mobile:</span>
-                  <span className="font-mono font-bold text-slate-900">{client.mobile}</span>
+                  <a href={`tel:${client.mobile}`} className="font-mono font-bold text-sky-700 hover:underline whitespace-nowrap">{client.mobile}</a>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">WhatsApp:</span>
-                  <span className="font-mono text-slate-800">{client.whatsapp || client.mobile}</span>
+                  <span className="font-mono text-slate-800 whitespace-nowrap">{client.whatsapp || client.mobile}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Email:</span>
-                  <span className="text-slate-800">{client.email || 'N/A'}</span>
+                  <span className="text-slate-800 text-right min-w-0 break-all">{client.email || 'N/A'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Address:</span>
-                  <span className="text-slate-800 text-right max-w-[200px] truncate">{client.address}</span>
+                  <span className="text-slate-800 text-right min-w-0 pl-3 text-pretty">{client.address}</span>
                 </div>
               </div>
             </div>
@@ -288,7 +291,7 @@ export default function ClientDetailsModal({
                     <span>{showPassword ? 'Hide Secret' : 'Reveal Secret'}</span>
                   </button>
                 ) : (
-                  <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded font-mono">
+                  <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded font-mono whitespace-nowrap">
                     Protected (Admin Only)
                   </span>
                 )}
@@ -297,17 +300,17 @@ export default function ClientDetailsModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
                 <div>
                   <span className="text-slate-500 block">PPPoE Username:</span>
-                  <span className="font-mono text-white font-bold">{client.pppoe_username || 'N/A'}</span>
+                  <span className="font-mono text-white font-bold break-all">{client.pppoe_username || 'N/A'}</span>
                 </div>
                 <div>
                   <span className="text-slate-500 block">PPPoE Password:</span>
-                  <span className="font-mono text-amber-300 font-bold">
-                    {currentUser?.role === 'admin' && showPassword ? client.pppoe_password : '••••••••••••'}
+                  <span className="font-mono text-amber-300 font-bold whitespace-nowrap">
+                    {currentUser?.role === 'admin' && showPassword ? (client.pppoe_password || '—') : '••••••••••••'}
                   </span>
                 </div>
                 <div>
                   <span className="text-slate-500 block">Static IP:</span>
-                  <span className="font-mono text-white">{client.static_ip || 'Dynamic / DHCP'}</span>
+                  <span className="font-mono text-white whitespace-nowrap">{client.static_ip || 'Dynamic / DHCP'}</span>
                 </div>
                 <div>
                   <span className="text-slate-500 block">ONT / MAC:</span>
@@ -321,8 +324,8 @@ export default function ClientDetailsModal({
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
                 Billing & Invoice History ({invoices.length})
               </h4>
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs">
+              <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold">
                     <tr>
                       <th className="py-2.5 px-3">Invoice #</th>
@@ -345,9 +348,9 @@ export default function ClientDetailsModal({
                     ) : (
                       invoices.map((inv: any) => (
                         <tr key={inv.id} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-mono font-bold text-slate-800">{inv.id}</td>
+                          <td className="py-2 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">{inv.id}</td>
                           <td className="py-2 px-3">{inv.billing_period}</td>
-                          <td className="py-2 px-3 font-mono">{inv.due_date}</td>
+                          <td className="py-2 px-3 font-mono whitespace-nowrap">{inv.due_date}</td>
                           <td className="py-2 px-3 font-bold">{formatINR(inv.total_amount)}</td>
                           <td className="py-2 px-3 text-emerald-600">{formatINR(inv.amount_paid)}</td>
                           <td className="py-2 px-3 text-rose-600 font-bold">{formatINR(inv.balance_due)}</td>
@@ -388,8 +391,8 @@ export default function ClientDetailsModal({
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
                 Payment Transactions & Receipts ({payments.length})
               </h4>
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs">
+              <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold">
                     <tr>
                       <th className="py-2.5 px-3">Receipt #</th>
@@ -410,11 +413,11 @@ export default function ClientDetailsModal({
                     ) : (
                       payments.map((p: any) => (
                         <tr key={p.id} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-mono font-bold text-slate-800">{p.id}</td>
-                          <td className="py-2 px-3 font-mono">{p.payment_date}</td>
+                          <td className="py-2 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">{p.id}</td>
+                          <td className="py-2 px-3 font-mono whitespace-nowrap">{p.payment_date}</td>
                           <td className="py-2 px-3 font-bold text-emerald-600">+{formatINR(p.amount_received)}</td>
                           <td className="py-2 px-3 font-semibold">{p.payment_method}</td>
-                          <td className="py-2 px-3 font-mono text-slate-500">{p.transaction_ref || 'N/A'}</td>
+                          <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">{p.transaction_ref || 'N/A'}</td>
                           <td className="py-2 px-3 text-slate-700">{p.collected_by}</td>
                         </tr>
                       ))

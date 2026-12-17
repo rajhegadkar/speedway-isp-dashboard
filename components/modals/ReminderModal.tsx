@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState, useEffect } from 'react';
 import { X, Send, Copy, Check, MessageSquare, Smartphone, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { composeReminderMessage, formatINR } from '@/lib/billing-engine';
@@ -31,6 +32,7 @@ export default function ReminderModal({
   initialType = 'DUE_TODAY',
   onReminderLogged,
 }: ReminderModalProps) {
+  useModalBehavior(isOpen, onClose);
   const [reminderType, setReminderType] = useState(initialType);
   const [copied, setCopied] = useState(false);
   const [customText, setCustomText] = useState('');
@@ -97,11 +99,11 @@ export default function ReminderModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto no-print">
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="modal-overlay no-print">
+      <div className="modal-panel max-w-lg" role="dialog" aria-modal="true">
         
         {/* Header */}
-        <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
+        <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30">
               <Send className="w-5 h-5" />
@@ -113,14 +115,15 @@ export default function ReminderModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-5 space-y-4">
+        <div className="modal-body p-4 sm:p-5 space-y-4">
           {/* Client summary pill */}
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
             <div>

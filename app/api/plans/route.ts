@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
+import { uniqueId, nextSequentialId } from '@/lib/ids';
 import { getDb } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 // GET /api/plans - List all plans with subscriber count
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const db = getDb();
     const plans = db.prepare(`
@@ -26,6 +31,9 @@ export async function GET() {
 
 // POST /api/plans - Create new plan
 export async function POST(request: Request) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const db = getDb();
@@ -35,8 +43,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Plan name, speed, and price are required' }, { status: 400 });
     }
 
-    const planCount = db.prepare(`SELECT count(*) as count FROM internet_plans`).get() as any;
-    const planId = body.id?.trim() || `PLAN-${String((planCount?.count || 0) + 1).padStart(2, '0')}`;
+    if (!(Number(body.price) >= 0) || !(Number(body.speed_mbps) > 0)) {
+      return NextResponse.json({ success: false, error: 'Speed must be positive and price cannot be negative' }, { status: 400 });
+    }
+    const planId = body.id?.trim() || nextSequentialId(db, 'internet_plans', 'PLAN-', 2);
 
     db.prepare(`
       INSERT INTO internet_plans (id, name, speed_mbps, price, tax_rate, billing_cycle, description, is_active, created_at)
@@ -56,9 +66,9 @@ export async function POST(request: Request) {
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'PLAN_CREATED', 'PLAN', ?, ?, ?)
+      VALUES (?, ?, 'PLAN_CREATED', 'PLAN', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       planId,
       `Created Internet Plan "${body.name}" (${body.speed_mbps} Mbps @ ₹${body.price}/mo)`,
       now
@@ -73,13 +83,16 @@ export async function POST(request: Request) {
 
 // PUT /api/plans - Update existing plan
 export async function PUT(request: Request) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const db = getDb();
     const now = new Date().toISOString();
 
-    if (!body.id) {
-      return NextResponse.json({ success: false, error: 'Plan ID is required' }, { status: 400 });
+    if (!body.id || !body.name || !(Number(body.speed_mbps) > 0) || !(Number(body.price) >= 0)) {
+      return NextResponse.json({ success: false, error: 'Plan ID, name, a positive speed and a valid price are required' }, { status: 400 });
     }
 
     db.prepare(`
@@ -107,9 +120,9 @@ export async function PUT(request: Request) {
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'PLAN_UPDATED', 'PLAN', ?, ?, ?)
+      VALUES (?, ?, 'PLAN_UPDATED', 'PLAN', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       body.id,
       `Updated Internet Plan "${body.name}" (${body.speed_mbps} Mbps @ ₹${body.price}/mo, Active: ${body.is_active ? 'Yes' : 'No'})`,
       now
@@ -124,6 +137,9 @@ export async function PUT(request: Request) {
 
 // DELETE /api/plans - Delete or deactivate a plan
 export async function DELETE(request: Request) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const planId = searchParams.get('id');
@@ -149,9 +165,9 @@ export async function DELETE(request: Request) {
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'PLAN_DELETED', 'PLAN', ?, ?, ?)
+      VALUES (?, ?, 'PLAN_DELETED', 'PLAN', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       planId,
       `Deleted unused Internet Plan ${planId}`,
       new Date().toISOString()

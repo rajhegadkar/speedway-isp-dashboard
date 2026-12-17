@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+
+const VALID_TABS = ['dashboard', 'clients', 'pgs', 'invoices', 'payments', 'reminders', 'reports', 'customize', 'backup'];
 import Navbar from '@/components/Navbar';
 import Sidebar from '@/components/Sidebar';
 import SummaryCards from '@/components/SummaryCards';
@@ -30,6 +32,7 @@ import ReminderModal from '@/components/modals/ReminderModal';
 import PGModal from '@/components/modals/PGModal';
 import LoginPage from '@/components/LoginPage';
 import { getTimeGreeting, TimeGreetingInfo } from '@/lib/billing-engine';
+import { Send, CreditCard } from 'lucide-react';
 
 export default function SpeedwayDashboardPage() {
   const [currentUser, setCurrentUser] = useState<{
@@ -42,7 +45,16 @@ export default function SpeedwayDashboardPage() {
   } | null>(null);
   const [isAuthChecking, setIsAuthChecking] = useState(true);
 
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTabState] = useState('dashboard');
+  const setActiveTab = useCallback((tab: string) => {
+    setActiveTabState(tab);
+    if (typeof window !== 'undefined') {
+      if (window.location.hash.replace('#', '') !== tab) {
+        window.history.pushState(null, '', tab === 'dashboard' ? window.location.pathname : `#${tab}`);
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
   const [selectedPG, setSelectedPG] = useState('ALL');
   const [clientFilter, setClientFilter] = useState<{
     filterType: string;
@@ -51,6 +63,9 @@ export default function SpeedwayDashboardPage() {
   }>({ filterType: 'ALL' });
   const [globalSearch, setGlobalSearch] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // Bumped after any data change made from a global modal so open views re-fetch.
+  const [refreshToken, setRefreshToken] = useState(0);
+  const bumpRefresh = () => setRefreshToken((n) => n + 1);
 
   // Stats data
   const [dashboardData, setDashboardData] = useState<any>(null);
@@ -86,18 +101,73 @@ export default function SpeedwayDashboardPage() {
     return () => clearInterval(interval);
   }, []);
 
-  // 1. Session verification on mount
+  // 1. Session verification on mount (the httpOnly cookie is the source of truth)
   useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled) return;
+        if (json?.success && json.user) {
+          setCurrentUser(json.user);
+        } else {
+          setCurrentUser(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsAuthChecking(false);
+      });
+    // Clean up user objects stored by older versions of the app
     try {
-      const saved = localStorage.getItem('speedway_isp_user') || sessionStorage.getItem('speedway_isp_user');
-      if (saved) {
-        setCurrentUser(JSON.parse(saved));
-      }
-    } catch (e) {
-      console.error('Failed to parse saved session:', e);
-    } finally {
-      setIsAuthChecking(false);
-    }
+      localStorage.removeItem('speedway_isp_user');
+      sessionStorage.removeItem('speedway_isp_user');
+    } catch (_) {}
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 1.0 If any API call reports an expired session, return to the sign-in screen.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const w = window as any;
+    if (w.__speedwayFetchPatched) return;
+    const originalFetch = window.fetch.bind(window);
+    w.__speedwayFetchPatched = true;
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await originalFetch(input, init);
+      try {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (res.status === 401 && url.includes('/api/') && !url.includes('/api/auth')) {
+          window.dispatchEvent(new CustomEvent('speedway:session-expired'));
+        }
+      } catch (_) {}
+      return res;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onExpired = () => setCurrentUser(null);
+    window.addEventListener('speedway:session-expired', onExpired);
+    return () => window.removeEventListener('speedway:session-expired', onExpired);
+  }, []);
+
+  // 1.0.1 Keep the active tab in the URL hash so refresh and the phone's back button work.
+  useEffect(() => {
+    const fromHash = () => {
+      const h = window.location.hash.replace('#', '');
+      setActiveTabState(h && VALID_TABS.includes(h) ? h : 'dashboard');
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    window.addEventListener('popstate', fromHash);
+    return () => {
+      window.removeEventListener('hashchange', fromHash);
+      window.removeEventListener('popstate', fromHash);
+    };
   }, []);
 
   // 1.1 Auto-default staff to their assigned Payment Group
@@ -129,17 +199,21 @@ export default function SpeedwayDashboardPage() {
   }, [selectedPG, currentUser]);
 
   const handleLogout = () => {
-    localStorage.removeItem('speedway_isp_user');
-    sessionStorage.removeItem('speedway_isp_user');
+    fetch('/api/auth', { method: 'DELETE' }).catch(() => {});
     setCurrentUser(null);
+    setDashboardData(null);
+    setActiveTab('dashboard');
   };
 
+  const statsRequestRef = useRef(0);
   const fetchDashboardStats = async () => {
+    const requestId = ++statsRequestRef.current;
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/dashboard/stats?pgId=${selectedPG}`);
+      const res = await fetch(`/api/dashboard/stats?pgId=${encodeURIComponent(selectedPG)}`, { cache: 'no-store' });
       const json = await res.json();
-      if (json.success) {
+      // Ignore stale responses when the PG filter changes quickly
+      if (json.success && requestId === statsRequestRef.current) {
         setDashboardData(json);
       }
     } catch (e) {
@@ -207,10 +281,11 @@ export default function SpeedwayDashboardPage() {
     setIsPrintInvoiceOpen(true);
   };
 
-  const handlePaymentSuccess = (res: any) => {
+  const handlePaymentSuccess = (_res: any) => {
     fetchDashboardStats();
     fetchClientsForOptions();
     fetchPGs();
+    bumpRefresh();
   };
 
   const metrics = dashboardData?.metrics || {
@@ -231,12 +306,12 @@ export default function SpeedwayDashboardPage() {
   // 1. Loading state while checking session
   if (isAuthChecking) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-white font-sans">
-        <div className="w-12 h-12 rounded-2xl bg-sky-600 flex items-center justify-center mb-4 shadow-xl shadow-sky-600/30 animate-pulse">
+      <div className="min-h-dvh bg-slate-950 flex flex-col items-center justify-center text-white font-sans px-6 text-center">
+        <div className="w-12 h-12 rounded-2xl bg-sky-600 flex items-center justify-center mb-4 shadow-xl shadow-sky-600/30">
           <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
         </div>
         <p className="text-sm font-bold tracking-tight text-slate-200">Speedway Broadband Services</p>
-        <p className="text-xs text-slate-500 mt-1">Verifying secure operations session...</p>
+        <p className="text-xs text-slate-500 mt-1">Checking your session…</p>
       </div>
     );
   }
@@ -246,16 +321,25 @@ export default function SpeedwayDashboardPage() {
     return (
       <LoginPage
         onLoginSuccess={(user) => {
-          setCurrentUser(user);
+          setCurrentUser(user as any);
         }}
         networkUrl={networkUrl}
       />
     );
   }
 
+  const greetingTone =
+    timeGreeting.period === 'morning'
+      ? 'from-slate-900 via-sky-950 to-slate-900 border-slate-800'
+      : timeGreeting.period === 'afternoon'
+      ? 'from-slate-900 via-blue-950 to-slate-900 border-blue-900/60'
+      : timeGreeting.period === 'evening'
+      ? 'from-slate-900 via-indigo-950 to-slate-900 border-indigo-900/60'
+      : 'from-slate-950 via-slate-900 to-slate-950 border-slate-800';
+
   return (
-    <div className="min-h-screen bg-slate-100/60 flex flex-col font-sans">
-      {/* Top Navbar */}
+    <div className="min-h-dvh bg-slate-100/60 flex flex-col font-sans">
+      {/* Top Navbar (+ mobile drawer & bottom tab bar) */}
       <Navbar
         selectedPG={selectedPG}
         onSelectPG={setSelectedPG}
@@ -285,9 +369,9 @@ export default function SpeedwayDashboardPage() {
         onLogout={handleLogout}
       />
 
-      {/* Main Body (Omitted when printing modal invoices) */}
-      <div className="flex-1 flex no-print">
-        {/* Left Sidebar */}
+      {/* Main Body */}
+      <div className="flex-1 flex min-h-0 no-print">
+        {/* Left Sidebar (icon rail on tablets, full on large screens) */}
         <Sidebar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -300,55 +384,58 @@ export default function SpeedwayDashboardPage() {
         />
 
         {/* Tab View Container */}
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-4 sm:space-y-6 overflow-y-auto">
-          
+        <main
+          id="main-content"
+          className="flex-1 min-w-0 overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 lg:px-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10"
+        >
+          <div key={activeTab} className="max-w-7xl mx-auto w-full space-y-4 sm:space-y-6 view-enter">
+
           {/* Main Dashboard Overview */}
           {activeTab === 'dashboard' && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              
+            <div className="space-y-4 sm:space-y-6">
+
               {/* Executive Time-Adaptive Greeting Banner */}
-              <div className={`p-5 sm:p-6 rounded-3xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4 border transition-all duration-500 text-white ${
-                timeGreeting.period === 'morning'
-                  ? 'bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 border-slate-800'
-                  : timeGreeting.period === 'afternoon'
-                  ? 'bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 border-blue-900/60'
-                  : timeGreeting.period === 'evening'
-                  ? 'bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border-indigo-900/60'
-                  : 'bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border-slate-800'
-              }`}>
-                <div>
-                  <div className="flex items-center gap-2 mb-1 flex-wrap">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                    <span className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                      Speedway Broadband Operations Control
+              <div className={`p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4 border text-white bg-gradient-to-r ${greetingTone}`}>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                    <span className="relative flex w-2.5 h-2.5 shrink-0">
+                      <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping"></span>
+                      <span className="relative inline-flex w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                    </span>
+                    <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-sky-400">
+                      Operations Control
                     </span>
                     {timeGreeting.timeString && (
                       <span className="text-[10px] font-mono font-bold bg-white/10 text-slate-300 px-2 py-0.5 rounded-full border border-white/10">
-                        {timeGreeting.timeString} • {timeGreeting.period.toUpperCase()}
+                        {timeGreeting.timeString}
                       </span>
                     )}
                   </div>
-                  <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+                  <h1 className="text-lg sm:text-2xl font-black tracking-tight text-balance">
                     {timeGreeting.fullGreeting}
                   </h1>
-                  <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">
-                    You have <strong className="text-amber-300 underline font-extrabold">{metrics.totalClientsDueToday} clients due today</strong> and{' '}
-                    <strong className="text-rose-300 underline font-extrabold">{metrics.totalOverdueClients} overdue clients</strong> requiring collection across {pgList.length} Payment Groups.
+                  <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl text-pretty">
+                    <strong className="text-amber-300 font-extrabold">{metrics.totalClientsDueToday} due today</strong> and{' '}
+                    <strong className="text-rose-300 font-extrabold">{metrics.totalOverdueClients} overdue</strong> across {pgList.length} Payment Groups.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
                   <button
+                    type="button"
                     onClick={() => setActiveTab('reminders')}
-                    className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-600/30 transition-all flex items-center gap-2"
+                    className="min-h-[44px] px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-600/30 transition-colors flex items-center justify-center gap-2"
                   >
-                    <span>Send Due Reminders</span>
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span>Send Reminders</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleOpenRecordPayment()}
-                    className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-sky-600/30 transition-all flex items-center gap-2"
+                    className="min-h-[44px] px-4 py-2.5 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-sky-600/30 transition-colors flex items-center justify-center gap-2"
                   >
+                    <CreditCard className="w-4 h-4 shrink-0" />
                     <span>Record Collection</span>
                   </button>
                 </div>
@@ -357,25 +444,27 @@ export default function SpeedwayDashboardPage() {
               {/* Active Filter Notice */}
               {selectedPG !== 'ALL' && (
                 <div className="p-3 sm:p-4 bg-sky-50 border border-sky-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2 text-sky-900 font-medium">
-                    <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-pulse"></span>
-                    <span>
-                      Dashboard metrics currently filtered for: <strong>{pgList.find(p => p.id === selectedPG)?.name || selectedPG}</strong>
+                  <div className="flex items-center gap-2 text-sky-900 font-medium min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
+                    <span className="truncate">
+                      Showing: <strong>{pgList.find(p => p.id === selectedPG)?.name || selectedPG}</strong>
                     </span>
                   </div>
                   <button
+                    type="button"
                     onClick={() => setSelectedPG('ALL')}
-                    className="font-bold text-sky-700 hover:text-sky-900 bg-white px-3 py-1.5 rounded-lg border border-sky-200 shadow-sm self-start sm:self-auto transition-colors"
+                    className="min-h-[36px] font-bold text-sky-700 hover:text-sky-900 bg-white px-3 py-1.5 rounded-lg border border-sky-200 shadow-sm self-start sm:self-auto transition-colors"
                   >
-                    ✕ Clear Filter (Show All Branches)
+                    ✕ Show all branches
                   </button>
                 </div>
               )}
 
               {/* 1. Summary Cards */}
-              <section>
+              <section aria-label="Key metrics">
                 <SummaryCards
                   metrics={metrics}
+                  isLoading={!dashboardData}
                   onFilterClick={(filterKey, targetTab, label) => {
                     if (targetTab === 'invoices') {
                       setActiveTab('invoices');
@@ -418,7 +507,7 @@ export default function SpeedwayDashboardPage() {
               </section>
 
               {/* 3. Grid: Due Today & PG Comparison */}
-              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <section className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 items-start">
                 <DueTodayWidget
                   dueTodayList={dashboardData?.dueTodayList || []}
                   upcomingList={dashboardData?.upcomingList || []}
@@ -451,9 +540,9 @@ export default function SpeedwayDashboardPage() {
               </section>
 
               {/* 4. Grid: Calendar Heatmap & Revenue Trend */}
-              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 items-start">
                 <DueCalendarWidget
-                  dueTodayList={dashboardData?.dueTodayList || []}
+                  today={dashboardData?.today}
                   allClients={allClientsList}
                   onDayClick={(day) => {
                     setClientFilter({
@@ -496,6 +585,8 @@ export default function SpeedwayDashboardPage() {
               initialFilterLabel={clientFilter.label}
               onSelectPG={(pgId) => setSelectedPG(pgId)}
               currentUser={currentUser}
+              refreshToken={refreshToken}
+              onClearGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -526,6 +617,7 @@ export default function SpeedwayDashboardPage() {
               selectedPG={selectedPG}
               onSelectPG={(pgId) => setSelectedPG(pgId)}
               currentUser={currentUser}
+              refreshToken={refreshToken}
             />
           )}
 
@@ -535,6 +627,7 @@ export default function SpeedwayDashboardPage() {
               onPrintInvoice={handlePrintInvoice}
               onOpenRecordPayment={handleOpenRecordPayment}
               pgList={pgList}
+              refreshToken={refreshToken}
             />
           )}
 
@@ -543,6 +636,7 @@ export default function SpeedwayDashboardPage() {
             <PaymentsView
               onOpenRecordPayment={() => handleOpenRecordPayment()}
               pgList={pgList}
+              refreshToken={refreshToken}
             />
           )}
 
@@ -552,6 +646,7 @@ export default function SpeedwayDashboardPage() {
               onOpenReminderModal={handleOpenReminder}
               onOpenRecordPayment={handleOpenRecordPayment}
               pgList={pgList}
+              refreshToken={refreshToken}
             />
           )}
 
@@ -563,7 +658,10 @@ export default function SpeedwayDashboardPage() {
           {/* Customize & Settings Tab */}
           {activeTab === 'customize' && (
             <CustomizeView
-              onOpenAddPG={() => setIsAddPGOpen(true)}
+              onOpenAddPG={() => {
+                setSelectedPGToEdit(null);
+                setIsAddPGOpen(true);
+              }}
               onRefreshGlobalData={() => {
                 fetchDashboardStats();
                 fetchPGs();
@@ -571,6 +669,7 @@ export default function SpeedwayDashboardPage() {
                 fetchClientsForOptions();
               }}
               currentUser={currentUser}
+              refreshToken={refreshToken}
             />
           )}
 
@@ -579,6 +678,7 @@ export default function SpeedwayDashboardPage() {
             <BackupView currentUser={currentUser} />
           )}
 
+          </div>
         </main>
       </div>
 
@@ -604,6 +704,7 @@ export default function SpeedwayDashboardPage() {
           fetchDashboardStats();
           fetchClientsForOptions();
           fetchPGs();
+          bumpRefresh();
         }}
       />
 
@@ -621,6 +722,7 @@ export default function SpeedwayDashboardPage() {
         onClientStatusChanged={() => {
           fetchDashboardStats();
           fetchClientsForOptions();
+          bumpRefresh();
         }}
       />
 
@@ -643,6 +745,7 @@ export default function SpeedwayDashboardPage() {
         initialType={reminderType}
         onReminderLogged={() => {
           fetchDashboardStats();
+          bumpRefresh();
         }}
       />
 
@@ -656,6 +759,7 @@ export default function SpeedwayDashboardPage() {
         onSuccess={() => {
           fetchPGs();
           fetchDashboardStats();
+          bumpRefresh();
         }}
       />
     </div>

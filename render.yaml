@@ -12,3 +12,5 @@ services:
         value: 22.14.0
       - key: NODE_OPTIONS
         value: --no-warnings
+      - key: SESSION_SECRET
+        generateValue: true

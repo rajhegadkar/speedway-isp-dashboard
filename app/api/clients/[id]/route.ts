@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
+import { uniqueId } from '@/lib/ids';
 import { getDb } from '@/lib/db';
 import { getTodayDateString, getDaysDifference } from '@/lib/billing-engine';
 
@@ -10,6 +12,9 @@ export async function GET(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { id } = params;
     const db = getDb();
@@ -58,6 +63,7 @@ export async function GET(
     `).all(id) as any[];
 
     const daysDiff = getDaysDifference(client.payment_due_date, today);
+    if (auth.role !== 'admin') delete client.pppoe_password;
 
     return NextResponse.json({
       success: true,
@@ -81,6 +87,9 @@ export async function PUT(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { id } = params;
     const body = await request.json();
@@ -124,7 +133,7 @@ export async function PUT(
       body.address?.trim() || existing.address,
       body.pg_id || existing.pg_id,
       body.plan_id || existing.plan_id,
-      body.monthly_price !== undefined ? body.monthly_price : existing.monthly_price,
+      body.monthly_price !== undefined && Number.isFinite(Number(body.monthly_price)) ? Math.round(Number(body.monthly_price) * 100) / 100 : existing.monthly_price,
       body.billing_start_date || existing.billing_start_date,
       body.billing_cycle || existing.billing_cycle,
       body.custom_cycle_days !== undefined ? body.custom_cycle_days : existing.custom_cycle_days,
@@ -134,7 +143,7 @@ export async function PUT(
       body.connection_status || existing.connection_status,
       body.router_ont_details?.trim() || existing.router_ont_details,
       body.pppoe_username?.trim() || existing.pppoe_username,
-      body.pppoe_password?.trim() || existing.pppoe_password,
+      (auth.role === 'admin' && body.pppoe_password?.trim()) || existing.pppoe_password,
       body.static_ip?.trim() || existing.static_ip,
       body.notes?.trim() || existing.notes,
       now,
@@ -144,9 +153,9 @@ export async function PUT(
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'CLIENT_UPDATED', 'CUSTOMER', ?, ?, ?)
+      VALUES (?, ?, 'CLIENT_UPDATED', 'CUSTOMER', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       id,
       `Updated details for customer ${body.name || existing.name} (${id})`,
       now
@@ -164,10 +173,17 @@ export async function PATCH(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { id } = params;
     const body = await request.json();
     const { connection_status, reason } = body;
+    const allowed = ['ACTIVE', 'PAYMENT_DUE', 'OVERDUE', 'SUSPENDED', 'DISCONNECTED', 'INACTIVE'];
+    if (!allowed.includes(connection_status)) {
+      return NextResponse.json({ success: false, error: 'Invalid connection status' }, { status: 400 });
+    }
     const db = getDb();
     const now = new Date().toISOString();
 
@@ -185,9 +201,9 @@ export async function PATCH(
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'CONNECTION_STATUS_CHANGED', 'CUSTOMER', ?, ?, ?)
+      VALUES (?, ?, 'CONNECTION_STATUS_CHANGED', 'CUSTOMER', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       id,
       `Changed connection status from ${existing.connection_status} to ${connection_status}. Reason: ${reason || 'Manual Admin action'}`,
       now
@@ -209,6 +225,9 @@ export async function DELETE(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = requireAuth(request, { admin: true });
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { id } = params;
     const db = getDb();
@@ -238,9 +257,9 @@ export async function DELETE(
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'CLIENT_DELETED', 'CUSTOMER', ?, ?, ?)
+      VALUES (?, ?, 'CLIENT_DELETED', 'CUSTOMER', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       id,
       `Deleted customer ${existing.name} (${id})`,
       now

@@ -5,7 +5,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-ACID_Database-003B57?style=for-the-badge&logo=sqlite)](https://sqlite.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-emerald?style=for-the-badge)](https://github.com/rajhegadkar/speedway-isp-dashboard/releases/tag/v1)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-emerald?style=for-the-badge)](https://github.com/rajhegadkar/speedway-isp-dashboard/releases/tag/v1.1.0)
 [![Render](https://img.shields.io/badge/Render-Deploy_Ready-46E3B7?style=for-the-badge&logo=render)](https://speedway-isp-dashboard.onrender.com)
 
 An enterprise-grade, modern ISP operations, billing, and subscriber lifecycle management platform custom-built for **Speedway Broadband Services**. Designed specifically for high-velocity daily internet service provider operations—eliminating forgotten due dates, tracking uncollected arrears across field hubs, generating compliant tax invoices with auto-filled NPCI UPI payment QR codes, dispatching 1-click WhatsApp payment reminders, and delivering 100% financial reconciliation.
@@ -52,7 +52,7 @@ Deploy your own live cloud instance of Speedway Broadband Services on Render in 
 
 ### 👥 4. Subscriber 360° Directory & Masked Credential Vault
 - Full subscriber lifecycle profile: Customer ID (`SBS-2026-XXX`), Name, Mobile, WhatsApp, Email, Installation Address, PG Assignment, Plan, and Anchor Due Date.
-- **Sensitive Credential Protection**: Encrypted/masked vault for PPPoE Username, PPPoE Password (with interactive reveal toggle), Static IP, and ONT/Router hardware information.
+- **Sensitive Credential Protection**: Admin-only, masked vault for PPPoE Username, PPPoE Password (with interactive reveal toggle), Static IP, and ONT/Router hardware information.
 - Instant connection state toggles: Switch lines seamlessly between `ACTIVE`, `SUSPENDED`, and `DISCONNECTED`.
 - Comprehensive search across subscriber name, customer ID, phone, PPPoE username, IP, or physical address.
 
@@ -109,6 +109,24 @@ The platform comes pre-configured with two default operator roles:
 | **Staff Collector** | `staff1` | `staff123` | Operational access to clients, payment collection, invoicing, and reminders |
 
 ---
+
+## 🔒 Production Configuration
+
+Set these environment variables before going live (Render: *Environment* tab):
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `SESSION_SECRET` | Signs login session cookies. Use a long random value (32+ characters). | Auto-generated and stored in `data/.session-secret` |
+| `SEED_DEMO_DATA` | `false` starts an empty system with only an `admin` account (no sample clients). | `true` |
+| `ADMIN_PASSWORD` | Initial admin password when `SEED_DEMO_DATA=false`. | `admin123` (change it after first sign-in) |
+| `ALLOW_DEMO_RESET` | `false` disables the "Reset demo data" button. | allowed (unless `SEED_DEMO_DATA=false`) |
+| `NEXT_PUBLIC_SHOW_DEMO_LOGIN` | `true` shows the one-click demo sign-in buttons in a production build. | hidden in production |
+
+Security notes:
+- Passwords are stored as salted scrypt hashes. Databases from earlier versions are migrated automatically on first start.
+- Every API route requires a signed-in session (httpOnly cookie); plan, PG, staff, settings, backup and audit changes require the admin role.
+- Change the default demo passwords (or set `SEED_DEMO_DATA=false`) before exposing the app outside your office network.
+- Render's free plan has an ephemeral disk: the SQLite database resets on each deploy unless you attach a persistent disk mounted at `/opt/render/project/src/data`.
 
 ## 🚀 Installation & Getting Started
 
@@ -190,9 +208,10 @@ speedway-isp-dashboard/
 │   │   ├── plans/route.ts          # Internet plans catalog & speed tiers
 │   │   ├── reminders/route.ts      # Automated WhatsApp & SMS message queues
 │   │   ├── reports/route.ts        # Revenue collections, expenses, and arrears aging
-│   │   └── settings/route.ts       # System settings, branding & UPI VPA configuration
+│   │   ├── settings/route.ts       # System settings, branding & UPI VPA configuration
+│   │   └── users/route.ts          # Staff & admin account CRUD, role & PG attribution
 │   ├── invoices/[id]/print/        # Standalone clean-tab invoice print view
-│   ├── globals.css                 # Tailwind directives, print media rules & touch styles
+│   ├── globals.css                 # Tailwind directives, animations & responsive styles
 │   ├── layout.tsx                  # Root layout with responsive mobile viewport config
 │   └── page.tsx                    # Main Speedway Dashboard Controller & Time Greeting
 ├── components/
@@ -203,34 +222,41 @@ speedway-isp-dashboard/
 │   │   ├── PlanModal.tsx           # Configure speed tiers, price, and GST
 │   │   ├── PrintInvoiceModal.tsx   # Modal invoice viewer with UPI QR & print controls
 │   │   ├── RecordPaymentModal.tsx  # Spot collection modal with multi-mode payment entry
-│   │   └── ReminderModal.tsx       # 1-click WhatsApp/SMS notification preview modal
+│   │   ├── ReminderModal.tsx       # 1-click WhatsApp/SMS notification preview modal
+│   │   └── StaffModal.tsx          # Staff user account creation, editing & password reset
 │   ├── views/
 │   │   ├── BackupView.tsx          # Database health, JSON backups, and audit trail
 │   │   ├── ClientsView.tsx         # Responsive subscriber directory (cards + table)
-│   │   ├── CustomizeView.tsx       # Plans, PGs, company branding, and reminder rules
+│   │   ├── CustomizeView.tsx       # Plans, PGs, staff team, branding & reminder rules
 │   │   ├── InvoicesView.tsx        # Responsive invoice registry (cards + table)
 │   │   ├── PaymentsView.tsx        # Responsive payment receipts audit (cards + table)
 │   │   ├── PGsView.tsx             # Payment Groups operational cards & efficiency bars
 │   │   ├── RemindersView.tsx       # Categorized communication dispatcher
 │   │   └── ReportsView.tsx         # Financial analytics, cash flow, and arrears CSV export
-│   ├── DueCalendarWidget.tsx       # Monthly collection density heatmap
+│   ├── DueCalendarWidget.tsx       # Monthly collection density heatmap with navigation
 │   ├── DueTodayWidget.tsx          # Priority collection queue for today & tomorrow
-│   ├── LoginPage.tsx               # Secure role-based login screen with quick-access demo
+│   ├── LoginPage.tsx               # Secure role-based login screen
 │   ├── Navbar.tsx                  # Global search, PG selector, Wi-Fi LAN access dialog
 │   ├── OverdueTable.tsx            # Overdue arrears segmented into 1-7d, 8-15d, 15+d
 │   ├── PGComparisonWidget.tsx      # Comparative hub collection efficiency widget
 │   ├── RecentPaymentsWidget.tsx    # Live receipts audit feed
 │   ├── RevenueChartWidget.tsx      # 6-Month billed vs collected revenue trend
-│   ├── Sidebar.tsx                 # Navigation sidebar with time-adaptive Action Pulse
+│   ├── Sidebar.tsx                 # Responsive icon-rail/full sidebar & mobile bottom bar
 │   └── SummaryCards.tsx            # 12 Primary KPI summary metric cards
 ├── data/
 │   ├── .gitkeep                    # Preserves database directory in Git
 │   └── speedway.db                 # SQLite relational database (auto-created on start)
 ├── lib/
-│   ├── billing-engine.ts           # Time-based greetings, due date engine, NPCI UPI URL
-│   └── db.ts                       # Schema migrations, foreign keys & default seed data
+│   ├── auth.ts                     # HMAC-signed httpOnly session cookies & route guards
+│   ├── billing-engine.ts           # Time greetings, due classification, NPCI UPI URL
+│   ├── db.ts                       # Schema, WAL mode, status refresh & password migration
+│   ├── ids.ts                      # Collision-free sequential IDs, money rounding & audit log
+│   ├── password.ts                 # Salted scrypt password hashing & timing-safe verify
+│   ├── useDebouncedValue.ts        # Search debounce hook
+│   └── useModalBehavior.ts         # Modal scroll lock & Escape key stack hook
 ├── types/
 │   └── index.ts                    # TypeScript domain interfaces
+├── AUDIT.md                        # Comprehensive security, billing & UI audit report
 ├── .gitignore
 ├── next.config.mjs
 ├── package.json
@@ -242,11 +268,7 @@ speedway-isp-dashboard/
 
 ## 🧪 Comprehensive System Verification
 
-The platform features an automated audit verification suite covering all core operations:
-
-```bash
-node scratch/run_full_audit.js
-```
+All security controls, billing/date calculations, API endpoints, and multi-device layouts are documented and verified in [`AUDIT.md`](./AUDIT.md).
 
 ### Verified Audit Checklist:
 - [x] **Authentication**: Role isolation (`admin` vs `staff`), case insensitivity, unauthorized route protection.

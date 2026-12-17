@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
+import { requireAuth } from '@/lib/auth';
+import { uniqueId } from '@/lib/ids';
+import { getDb, getSystemSettings } from '@/lib/db';
 import { getTodayDateString, getDaysDifference, composeReminderMessage } from '@/lib/billing-engine';
 
 export const dynamic = 'force-dynamic';
@@ -7,6 +9,9 @@ export const runtime = 'nodejs';
 
 // GET /api/reminders - Generate actionable ready-to-send reminders for all clients
 export async function GET(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const filterType = searchParams.get('type') || 'ALL'; // ALL, DUE_TODAY, UPCOMING_3D, UPCOMING_7D, OVERDUE, RENEWAL
@@ -44,6 +49,8 @@ export async function GET(request: Request) {
     }
 
     const clients = db.prepare(sql).all(...params) as any[];
+    const settings = getSystemSettings(db);
+    const company = { name: settings.company_name, helpline: settings.support_phone, upiId: settings.upi_id };
 
     const dueTodayReminders: any[] = [];
     const upcoming3dReminders: any[] = [];
@@ -66,7 +73,7 @@ export async function GET(request: Request) {
             invoiceNo: c.latest_invoice_no,
             pgName: c.pg_name,
             planName: c.plan_name,
-          });
+          }, company);
           const waUrl = `https://api.whatsapp.com/send?phone=${intlPhone}&text=${encodeURIComponent(reminder.message)}`;
           const smsUrl = `sms:${c.mobile}?body=${encodeURIComponent(reminder.message)}`;
 
@@ -95,7 +102,7 @@ export async function GET(request: Request) {
             invoiceNo: c.latest_invoice_no,
             pgName: c.pg_name,
             planName: c.plan_name,
-          });
+          }, company);
           const waUrl = `https://api.whatsapp.com/send?phone=${intlPhone}&text=${encodeURIComponent(reminder.message)}`;
           const smsUrl = `sms:${c.mobile}?body=${encodeURIComponent(reminder.message)}`;
 
@@ -120,7 +127,7 @@ export async function GET(request: Request) {
             invoiceNo: c.latest_invoice_no,
             pgName: c.pg_name,
             planName: c.plan_name,
-          });
+          }, company);
           const waUrl = `https://api.whatsapp.com/send?phone=${intlPhone}&text=${encodeURIComponent(reminder.message)}`;
           const smsUrl = `sms:${c.mobile}?body=${encodeURIComponent(reminder.message)}`;
 
@@ -144,7 +151,7 @@ export async function GET(request: Request) {
             invoiceNo: c.latest_invoice_no,
             pgName: c.pg_name,
             planName: c.plan_name,
-          });
+          }, company);
           const waUrl = `https://api.whatsapp.com/send?phone=${intlPhone}&text=${encodeURIComponent(reminder.message)}`;
           const smsUrl = `sms:${c.mobile}?body=${encodeURIComponent(reminder.message)}`;
 
@@ -170,7 +177,7 @@ export async function GET(request: Request) {
           amount,
           dueDate: c.payment_due_date,
           planName: c.plan_name,
-        });
+        }, company);
         const waUrl = `https://api.whatsapp.com/send?phone=${intlPhone}&text=${encodeURIComponent(renewal.message)}`;
         renewalReminders.push({
           id: `REM-${c.id}-RENEWAL`,
@@ -210,13 +217,19 @@ export async function GET(request: Request) {
 
 // POST /api/reminders/log - Track reminder dispatch
 export async function POST(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const { customer_id, reminder_type, channel, recipient_phone, message_text } = body;
     const db = getDb();
     const now = new Date().toISOString();
 
-    const id = `REM-LOG-${Date.now()}`;
+    if (!customer_id || !message_text) {
+      return NextResponse.json({ success: false, error: 'customer_id and message_text are required' }, { status: 400 });
+    }
+    const id = uniqueId('REM-LOG');
     db.prepare(`
       INSERT INTO reminders (id, customer_id, reminder_type, channel, recipient_phone, message_text, status, sent_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 'SENT', ?, ?)

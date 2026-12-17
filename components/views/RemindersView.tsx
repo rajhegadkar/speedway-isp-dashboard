@@ -16,6 +16,7 @@ import {
 import { formatINR } from '@/lib/billing-engine';
 
 interface RemindersViewProps {
+  refreshToken?: number;
   onOpenReminderModal: (client: any, type: any) => void;
   onOpenRecordPayment: (client: any) => void;
   pgList: Array<{ id: string; name: string }>;
@@ -25,16 +26,19 @@ export default function RemindersView({
   onOpenReminderModal,
   onOpenRecordPayment,
   pgList,
+  refreshToken = 0,
 }: RemindersViewProps) {
   const [data, setData] = useState<any>(null);
   const [selectedPG, setSelectedPG] = useState('ALL');
   const [activeTab, setActiveTab] = useState<'DUE_TODAY' | 'OVERDUE' | 'UPCOMING_3D' | 'UPCOMING_7D' | 'RENEWAL'>('DUE_TODAY');
   const [isLoading, setIsLoading] = useState(false);
+  const userPickedTab = React.useRef(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchReminders();
-  }, [selectedPG]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPG, refreshToken]);
 
   const fetchReminders = async () => {
     setIsLoading(true);
@@ -43,6 +47,18 @@ export default function RemindersView({
       const json = await res.json();
       if (json.success) {
         setData(json);
+        // Open the first category that actually has work in it
+        if (!userPickedTab.current) {
+          const order: Array<[typeof activeTab, any[]]> = [
+            ['DUE_TODAY', json.dueTodayReminders],
+            ['OVERDUE', json.overdueReminders],
+            ['UPCOMING_3D', json.upcoming3dReminders],
+            ['UPCOMING_7D', json.upcoming7dReminders],
+            ['RENEWAL', json.renewalReminders],
+          ];
+          const first = order.find(([, list]) => (list || []).length > 0);
+          if (first) setActiveTab(first[0]);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -52,7 +68,19 @@ export default function RemindersView({
   };
 
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    } else {
+      // Clipboard API is unavailable on plain-http LAN addresses
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -72,9 +100,9 @@ export default function RemindersView({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
-          <h2 className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
             <Send className="w-5 h-5 text-emerald-600" />
             Automated Reminder & Communication Center
             <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
@@ -90,7 +118,7 @@ export default function RemindersView({
           <select
             value={selectedPG}
             onChange={(e) => setSelectedPG(e.target.value)}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
+            className="h-10 w-full min-w-0 md:w-auto px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-sky-500 focus:outline-none font-semibold text-slate-700"
           >
             <option value="ALL">All Payment Groups</option>
             {pgList.map((pg) => (
@@ -113,7 +141,7 @@ export default function RemindersView({
       {/* Category Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-bold">
         <button
-          onClick={() => setActiveTab('DUE_TODAY')}
+          onClick={() => { userPickedTab.current = true; setActiveTab('DUE_TODAY'); }}
           className={`px-4 py-2.5 rounded-xl border transition-all flex items-center gap-2 shrink-0 ${
             activeTab === 'DUE_TODAY'
               ? 'bg-amber-500 text-white border-amber-600 shadow-md shadow-amber-500/20'
@@ -125,7 +153,7 @@ export default function RemindersView({
         </button>
 
         <button
-          onClick={() => setActiveTab('OVERDUE')}
+          onClick={() => { userPickedTab.current = true; setActiveTab('OVERDUE'); }}
           className={`px-4 py-2.5 rounded-xl border transition-all flex items-center gap-2 shrink-0 ${
             activeTab === 'OVERDUE'
               ? 'bg-rose-600 text-white border-rose-700 shadow-md shadow-rose-600/20'
@@ -137,7 +165,7 @@ export default function RemindersView({
         </button>
 
         <button
-          onClick={() => setActiveTab('UPCOMING_3D')}
+          onClick={() => { userPickedTab.current = true; setActiveTab('UPCOMING_3D'); }}
           className={`px-4 py-2.5 rounded-xl border transition-all flex items-center gap-2 shrink-0 ${
             activeTab === 'UPCOMING_3D'
               ? 'bg-sky-600 text-white border-sky-700 shadow-md shadow-sky-600/20'
@@ -149,7 +177,7 @@ export default function RemindersView({
         </button>
 
         <button
-          onClick={() => setActiveTab('UPCOMING_7D')}
+          onClick={() => { userPickedTab.current = true; setActiveTab('UPCOMING_7D'); }}
           className={`px-4 py-2.5 rounded-xl border transition-all flex items-center gap-2 shrink-0 ${
             activeTab === 'UPCOMING_7D'
               ? 'bg-blue-600 text-white border-blue-700 shadow-md shadow-blue-600/20'
@@ -161,7 +189,7 @@ export default function RemindersView({
         </button>
 
         <button
-          onClick={() => setActiveTab('RENEWAL')}
+          onClick={() => { userPickedTab.current = true; setActiveTab('RENEWAL'); }}
           className={`px-4 py-2.5 rounded-xl border transition-all flex items-center gap-2 shrink-0 ${
             activeTab === 'RENEWAL'
               ? 'bg-purple-600 text-white border-purple-700 shadow-md shadow-purple-600/20'
@@ -192,7 +220,7 @@ export default function RemindersView({
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div className="min-w-0 flex-1">
                     <h4 className="font-extrabold text-base text-slate-900 truncate">{item.customer.name}</h4>
-                    <p className="text-xs text-slate-500 font-mono truncate">
+                    <p className="text-xs text-slate-500 font-mono truncate whitespace-nowrap">
                       {item.customer.id} • {item.customer.pg_name} • Mobile: {item.customer.mobile}
                     </p>
                   </div>

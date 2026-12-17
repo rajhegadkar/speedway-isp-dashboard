@@ -22,8 +22,10 @@ interface LoginPageProps {
 
 export default function LoginPage({
   onLoginSuccess,
-  networkUrl = 'http://192.168.1.128:3000',
+  networkUrl = '',
 }: LoginPageProps) {
+  // Demo shortcuts are only shown in development or when explicitly enabled.
+  const showDemoLogin = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_SHOW_DEMO_LOGIN === 'true';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -33,7 +35,7 @@ export default function LoginPage({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!username.trim() || !password.trim()) {
+    if (!username.trim() || !password) {
       setErrorMessage('Please enter both username and password');
       return;
     }
@@ -47,20 +49,14 @@ export default function LoginPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username: username.trim(),
-          password: password.trim(),
+          password,
+          remember: rememberMe,
         }),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Invalid credentials. Please verify your login details.');
-      }
-
-      // Persist session if rememberMe is enabled
-      if (rememberMe) {
-        localStorage.setItem('speedway_isp_user', JSON.stringify(data.user));
-      } else {
-        sessionStorage.setItem('speedway_isp_user', JSON.stringify(data.user));
       }
 
       onLoginSuccess(data.user);
@@ -81,12 +77,11 @@ export default function LoginPage({
     fetch('/api/auth', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: u, password: p }),
+      body: JSON.stringify({ username: u, password: p, remember: rememberMe }),
     })
       .then((r) => r.json())
       .then((data) => {
         if (data.success) {
-          localStorage.setItem('speedway_isp_user', JSON.stringify(data.user));
           onLoginSuccess(data.user);
         } else {
           setErrorMessage(data.error || 'Failed to authenticate');
@@ -97,7 +92,7 @@ export default function LoginPage({
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-between relative overflow-hidden font-sans">
+    <div className="min-h-dvh bg-slate-950 flex flex-col justify-between relative overflow-hidden font-sans pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Dynamic Background Elements */}
       <div className="absolute inset-0 z-0 pointer-events-none">
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-sky-600/20 rounded-full blur-3xl"></div>
@@ -120,17 +115,19 @@ export default function LoginPage({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Smartphone className="w-3.5 h-3.5 text-sky-400 hidden sm:inline" />
-          <span className="hidden sm:inline">Network Access:</span>
-          <span className="font-mono text-[11px] text-slate-300 bg-slate-800/80 px-2 py-0.5 rounded-lg border border-slate-700">
-            {networkUrl.replace('http://', '')}
-          </span>
-        </div>
+        {networkUrl && (
+          <div className="flex items-center gap-2 text-xs text-slate-400 min-w-0">
+            <Smartphone className="w-3.5 h-3.5 text-sky-400 hidden sm:inline shrink-0" />
+            <span className="hidden sm:inline">Network Access:</span>
+            <span className="font-mono text-[11px] text-slate-300 bg-slate-800/80 px-2 py-0.5 rounded-lg border border-slate-700 truncate max-w-[180px] sm:max-w-none">
+              {networkUrl.replace(/^https?:\/\//, '')}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Central Login Card */}
-      <div className="relative z-10 flex-1 flex items-center justify-center p-4 my-6">
+      <div className="relative z-10 flex-1 flex items-center justify-center px-4 py-6 sm:py-10">
         <div className="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-8 animate-in fade-in zoom-in-95 duration-200">
           
           {/* Card Brand Header */}
@@ -164,12 +161,16 @@ export default function LoginPage({
                 <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                 <input
                   type="text"
+                  name="username"
                   required
-                  autoFocus
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. admin or staff1"
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-950/80 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 font-medium transition-all"
+                  className="w-full pl-10 pr-4 py-3 bg-slate-950/80 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 font-medium transition-all"
                 />
               </div>
             </div>
@@ -182,16 +183,19 @@ export default function LoginPage({
                 <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                 <input
                   type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter secure password"
-                  className="w-full pl-10 pr-10 py-2.5 bg-slate-950/80 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 font-medium transition-all"
+                  className="w-full pl-10 pr-10 py-3 bg-slate-950/80 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 font-medium transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-1"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 w-9 h-9 flex items-center justify-center rounded-lg"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -208,7 +212,7 @@ export default function LoginPage({
                 />
                 <span>Remember this device</span>
               </label>
-              <span className="text-[11px] text-slate-500">Encrypted AES-256</span>
+              <span className="text-[11px] text-slate-500">{rememberMe ? 'Stay signed in 7 days' : 'Signs out after 12 h'}</span>
             </div>
 
             <button
@@ -230,7 +234,8 @@ export default function LoginPage({
             </button>
           </form>
 
-          {/* Quick Demo Credentials Panel */}
+          {/* Quick Demo Credentials Panel (development / demo installs only) */}
+          {showDemoLogin && (
           <div className="mt-6 pt-5 border-t border-slate-800">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2 text-center flex items-center justify-center gap-1">
               <KeyRound className="w-3 h-3 text-sky-400" />
@@ -263,6 +268,7 @@ export default function LoginPage({
               </button>
             </div>
           </div>
+          )}
 
         </div>
       </div>
@@ -274,7 +280,7 @@ export default function LoginPage({
           <span>Role-Based ISP Access Control • Speedway Operations Engine</span>
         </div>
         <div>
-          <span>Speedway Broadband Services © 2026 • Local Network Secure</span>
+          <span>Speedway Broadband Services © {new Date().getFullYear()}</span>
         </div>
       </div>
 

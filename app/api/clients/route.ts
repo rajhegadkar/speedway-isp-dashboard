@@ -1,12 +1,19 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
+import { uniqueId } from '@/lib/ids';
 import { getDb } from '@/lib/db';
-import { getTodayDateString, getDaysDifference } from '@/lib/billing-engine';
+import { getTodayDateString, getDaysDifference, classifyDue, billingPeriodLabel } from '@/lib/billing-engine';
+import { nextSequentialId, money } from '@/lib/ids';
+import crypto from 'crypto';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 // GET /api/clients - Search, Filter, Sort
 export async function GET(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q') || '';
@@ -83,28 +90,28 @@ export async function GET(request: Request) {
     } else if (effectiveFilter === 'UNPAID') {
       sql += ` AND c.payment_status != 'PAID'`;
     } else if (effectiveFilter === 'DUE_TODAY') {
-      sql += ` AND c.payment_status != 'PAID' AND (c.payment_due_date = ? OR c.payment_status = 'DUE_TODAY')`;
+      sql += ` AND c.payment_status != 'PAID' AND c.payment_due_date = ?`;
       params.push(today);
     } else if (effectiveFilter === 'OVERDUE') {
-      sql += ` AND c.payment_status != 'PAID' AND c.payment_status != 'DUE_TODAY' AND c.payment_status != 'DUE_SOON' AND (c.payment_due_date < ? OR c.payment_status = 'OVERDUE')`;
+      sql += ` AND c.payment_status != 'PAID' AND c.payment_due_date < ?`;
       params.push(today);
     } else if (effectiveFilter === 'OVERDUE_1_7') {
-      sql += ` AND c.payment_status != 'PAID' AND c.payment_status != 'DUE_TODAY' AND c.payment_status != 'DUE_SOON' AND c.payment_due_date < ? AND c.payment_due_date >= date(?, '-7 days')`;
+      sql += ` AND c.payment_status != 'PAID' AND c.payment_due_date < ? AND c.payment_due_date >= date(?, '-7 days')`;
       params.push(today, today);
     } else if (effectiveFilter === 'OVERDUE_8_15') {
-      sql += ` AND c.payment_status != 'PAID' AND c.payment_status != 'DUE_TODAY' AND c.payment_status != 'DUE_SOON' AND c.payment_due_date < date(?, '-7 days') AND c.payment_due_date >= date(?, '-15 days')`;
+      sql += ` AND c.payment_status != 'PAID' AND c.payment_due_date < date(?, '-7 days') AND c.payment_due_date >= date(?, '-15 days')`;
       params.push(today, today);
     } else if (effectiveFilter === 'OVERDUE_15_PLUS') {
-      sql += ` AND c.payment_status != 'PAID' AND c.payment_status != 'DUE_TODAY' AND c.payment_status != 'DUE_SOON' AND c.payment_due_date < date(?, '-15 days')`;
+      sql += ` AND c.payment_status != 'PAID' AND c.payment_due_date < date(?, '-15 days')`;
       params.push(today);
     } else if (effectiveFilter === 'DUE_SOON') {
-      sql += ` AND c.payment_status != 'PAID' AND c.payment_status != 'DUE_TODAY' AND ((c.payment_due_date > ? AND c.payment_due_date <= date(?, '+7 days')) OR c.payment_status = 'DUE_SOON')`;
+      sql += ` AND c.payment_status != 'PAID' AND c.payment_due_date > ? AND c.payment_due_date <= date(?, '+7 days')`;
       params.push(today, today);
     } else if (effectiveFilter === 'RENEWAL_TODAY') {
       sql += ` AND c.payment_due_date = ?`;
       params.push(today);
     } else if (effectiveFilter === 'PARTIAL') {
-      sql += ` AND c.payment_status = 'PARTIAL'`;
+      sql += ` AND EXISTS (SELECT 1 FROM invoices pi WHERE pi.customer_id = c.id AND pi.payment_status = 'PARTIAL' AND pi.balance_due > 0)`;
     }
 
     // Specific Due Date filter (e.g. from calendar heatmap)
@@ -138,13 +145,16 @@ export async function GET(request: Request) {
     const clients = db.prepare(sql).all(...params) as any[];
 
     // Enrich with dynamic overdue days calculation
+    const isAdmin = auth.role === 'admin';
     const enrichedClients = clients.map((c) => {
       const daysDiff = getDaysDifference(c.payment_due_date, today);
-      return {
+      const row = {
         ...c,
         daysDiff,
         daysOverdue: daysDiff < 0 ? Math.abs(daysDiff) : 0,
       };
+      if (!isAdmin) delete (row as any).pppoe_password;
+      return row;
     });
 
     // Compute live metric counts for currently selected PG (so directory pills reflect exact counts)
@@ -170,12 +180,10 @@ export async function GET(request: Request) {
       if (c.payment_status === 'PAID') cPaid++;
       else cUnpaid++;
 
-      const diff = getDaysDifference(c.payment_due_date, today);
-      if (c.payment_status !== 'PAID') {
-        if (diff === 0 || c.payment_status === 'DUE_TODAY') cDueToday++;
-        else if (diff < 0 || c.payment_status === 'OVERDUE') cOverdue++;
-        else if (diff <= 7 || c.payment_status === 'DUE_SOON') cDueSoon++;
-      }
+      const { bucket, daysDiff: diff } = classifyDue(c.payment_status, c.payment_due_date, today);
+      if (bucket === 'DUE_TODAY') cDueToday++;
+      else if (bucket === 'OVERDUE') cOverdue++;
+      else if (bucket === 'DUE_SOON') cDueSoon++;
       if (diff === 0) cPlansToday++;
     }
 
@@ -206,18 +214,34 @@ export async function GET(request: Request) {
 
 // POST /api/clients - Create New Client
 export async function POST(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const db = getDb();
     const now = new Date().toISOString();
     const today = getTodayDateString();
 
+    // Required fields
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const mobile = typeof body.mobile === 'string' ? body.mobile.trim() : '';
+    const address = typeof body.address === 'string' ? body.address.trim() : '';
+    if (!name || !mobile || !address || !body.pg_id || !body.plan_id) {
+      return NextResponse.json({ success: false, error: 'Name, mobile, address, payment group and plan are required' }, { status: 400 });
+    }
+    if (!/^[+0-9 ()-]{7,20}$/.test(mobile)) {
+      return NextResponse.json({ success: false, error: 'Please enter a valid mobile number' }, { status: 400 });
+    }
+    const pgRow = db.prepare(`SELECT id FROM payment_groups WHERE id = ?`).get(body.pg_id);
+    if (!pgRow) {
+      return NextResponse.json({ success: false, error: 'Selected Payment Group not found' }, { status: 400 });
+    }
+
     // Auto-generate customer ID if not provided
-    let customerId = body.id?.trim();
+    let customerId = typeof body.id === 'string' ? body.id.trim() : '';
     if (!customerId) {
-      const countRes = db.prepare(`SELECT count(*) as count FROM customers`).get() as any;
-      const nextNum = (countRes?.count || 0) + 1;
-      customerId = `SBS-2026-${String(nextNum).padStart(3, '0')}`;
+      customerId = nextSequentialId(db, 'customers', `SBS-${today.slice(0, 4)}-`, 3);
     }
 
     // Check duplicate ID
@@ -233,14 +257,17 @@ export async function POST(request: Request) {
     }
 
     // Calculate price with tax
-    const monthlyPrice = body.monthly_price || (plan.price * (1 + plan.tax_rate / 100));
+    const monthlyPrice = money(body.monthly_price || (plan.price * (1 + plan.tax_rate / 100)));
     const billingCycle = body.billing_cycle || 'Monthly';
     const billingStartDate = body.billing_start_date || today;
     const paymentDueDate = body.payment_due_date || today;
     const nextDueDate = body.next_due_date || paymentDueDate;
-    const paymentStatus = body.payment_status || 'DUE_TODAY';
+    const paymentStatus = body.payment_status || classifyDue('UNPAID', paymentDueDate, today).bucket.replace('UPCOMING', 'UNPAID');
     const connectionStatus = body.connection_status || 'ACTIVE';
 
+    let invoiceId = '';
+    db.exec('BEGIN IMMEDIATE TRANSACTION;');
+    try {
     db.prepare(`
       INSERT INTO customers (
         id, name, mobile, whatsapp, email, address, pg_id, plan_id,
@@ -257,11 +284,11 @@ export async function POST(request: Request) {
       )
     `).run(
       customerId,
-      body.name.trim(),
-      body.mobile.trim(),
-      body.whatsapp?.trim() || body.mobile.trim(),
+      name,
+      mobile,
+      body.whatsapp?.trim() || mobile,
       body.email?.trim() || '',
-      body.address.trim(),
+      address,
       body.pg_id,
       body.plan_id,
       monthlyPrice,
@@ -276,8 +303,8 @@ export async function POST(request: Request) {
       paymentStatus,
       connectionStatus,
       body.router_ont_details?.trim() || '',
-      body.pppoe_username?.trim() || `sbs_${body.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}`,
-      body.pppoe_password?.trim() || 'Speedway@123',
+      body.pppoe_username?.trim() || `sbs_${name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}`,
+      body.pppoe_password?.trim() || `Sw@${crypto.randomBytes(4).toString('hex')}`,
       body.static_ip?.trim() || '',
       body.notes?.trim() || '',
       now,
@@ -286,12 +313,11 @@ export async function POST(request: Request) {
 
     // Automatically generate first invoice for new client
     const isGst = (body.include_gst === false || body.bill_type === 'WITHOUT_GST') ? 0 : 1;
-    const invoiceCount = db.prepare(`SELECT count(*) as count FROM invoices`).get() as any;
-    const invoiceId = `INV-2026-${String((invoiceCount?.count || 0) + 1001).padStart(4, '0')}`;
-    const baseAmount = plan.price;
-    const taxRate = isGst === 1 ? (plan.tax_rate || 18.0) : 0;
-    const taxAmount = isGst === 1 ? (baseAmount * (taxRate / 100)) : 0;
-    const totalAmount = baseAmount + taxAmount;
+    invoiceId = nextSequentialId(db, 'invoices', `INV-${today.slice(0, 4)}-`, 4, 1001);
+    const baseAmount = money(plan.price);
+    const taxRate = isGst === 1 ? (plan.tax_rate ?? 18.0) : 0;
+    const taxAmount = isGst === 1 ? money(baseAmount * (taxRate / 100)) : 0;
+    const totalAmount = money(baseAmount + taxAmount);
 
     db.prepare(`
       INSERT INTO invoices (
@@ -308,7 +334,7 @@ export async function POST(request: Request) {
       customerId,
       body.pg_id,
       plan.name,
-      `${new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' })}`,
+      billingPeriodLabel(today),
       today,
       paymentDueDate,
       baseAmount,
@@ -323,13 +349,19 @@ export async function POST(request: Request) {
     // Audit log
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
-      VALUES (?, 'Speedway Admin', 'CLIENT_CREATED', 'CUSTOMER', ?, ?, ?)
+      VALUES (?, ?, 'CLIENT_CREATED', 'CUSTOMER', ?, ?, ?)
     `).run(
-      `AUD-${Date.now()}`,
+      uniqueId('AUD'), auth.name,
       customerId,
-      `Created customer ${body.name} (${customerId}) assigned to PG ${body.pg_id} with plan ${plan.name}`,
+      `Created customer ${name} (${customerId}) assigned to PG ${body.pg_id} with plan ${plan.name}`,
       now
     );
+
+    db.exec('COMMIT;');
+    } catch (txErr) {
+      try { db.exec('ROLLBACK;'); } catch (_) {}
+      throw txErr;
+    }
 
     return NextResponse.json({
       success: true,

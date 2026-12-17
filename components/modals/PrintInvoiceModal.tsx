@@ -1,5 +1,6 @@
 'use client';
 
+import { useModalBehavior } from '@/lib/useModalBehavior';
 import React, { useState, useEffect } from 'react';
 import { X, Printer, ExternalLink, Wifi, Copy, Check } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -16,6 +17,7 @@ export default function PrintInvoiceModal({
   onClose,
   invoiceId,
 }: PrintInvoiceModalProps) {
+  useModalBehavior(isOpen, onClose);
   const [data, setData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [withGst, setWithGst] = useState<boolean>(true);
@@ -91,8 +93,8 @@ export default function PrintInvoiceModal({
   const displayBalanceDue = Math.max(0, displayTotalAmount - (invoice?.amount_paid || 0));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden my-4 sm:my-6">
+    <div className="modal-overlay">
+      <div className="modal-panel max-w-3xl" role="dialog" aria-modal="true">
         
         {/* Modal Controls Bar (Hidden on print) */}
         <div className="bg-slate-900 text-white p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
@@ -172,7 +174,7 @@ export default function PrintInvoiceModal({
         ) : (
           <div
             id="isolated-printable-invoice"
-            className="p-6 sm:p-10 bg-white text-slate-900 max-h-[85vh] overflow-y-auto print:max-h-none print:p-0 print:overflow-visible"
+            className="modal-body p-4 sm:p-10 bg-white text-slate-900 print:max-h-none print:p-0 print:overflow-visible"
           >
             {/* Invoice Header */}
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b-2 border-slate-900 pb-5">
@@ -203,9 +205,9 @@ export default function PrintInvoiceModal({
                 <span className="inline-block px-3 py-1 bg-slate-900 text-white font-extrabold text-xs tracking-wider uppercase rounded-md mb-2">
                   {withGst ? 'TAX INVOICE' : 'INVOICE'}
                 </span>
-                <p className="text-sm sm:text-base font-black text-slate-900 font-mono">{invoice.id}</p>
+                <p className="text-sm sm:text-base font-black text-slate-900 font-mono whitespace-nowrap">{invoice.id}</p>
                 <p className="text-xs text-slate-500 mt-1">Invoice Date: <strong className="text-slate-700">{invoice.invoice_date}</strong></p>
-                <p className="text-xs text-slate-500">Payment Due: <strong className="text-rose-700 font-mono">{invoice.due_date}</strong></p>
+                <p className="text-xs text-slate-500">Payment Due: <strong className="text-rose-700 font-mono whitespace-nowrap">{invoice.due_date}</strong></p>
                 <p className="text-xs text-slate-500">Billing Period: <strong className="text-slate-700">{invoice.billing_period}</strong></p>
               </div>
             </div>
@@ -217,7 +219,7 @@ export default function PrintInvoiceModal({
                   Billed To (Subscriber):
                 </span>
                 <p className="font-bold text-sm sm:text-base text-slate-900">{invoice.customer_name}</p>
-                <p className="font-mono text-slate-600 mt-0.5">Customer ID: {invoice.customer_id}</p>
+                <p className="font-mono text-slate-600 mt-0.5 whitespace-nowrap">Customer ID: {invoice.customer_id}</p>
                 <p className="text-slate-700 mt-1">{invoice.customer_address}</p>
                 <p className="text-slate-700 mt-0.5">Mobile: {invoice.customer_mobile}</p>
               </div>
@@ -227,7 +229,7 @@ export default function PrintInvoiceModal({
                   Payment Group & Collection Hub:
                 </span>
                 <p className="font-bold text-slate-900 text-sm">{invoice.pg_name}</p>
-                <p className="text-slate-600 font-mono">Code: {invoice.pg_code}</p>
+                <p className="text-slate-600 font-mono whitespace-nowrap">Code: {invoice.pg_code}</p>
                 <p className="text-slate-700 mt-1">Area: {invoice.pg_location}</p>
                 <p className="text-slate-700 mt-0.5">Collector: {invoice.collector_name} ({invoice.collector_phone})</p>
                 <div className="mt-2 pt-2 border-t border-slate-200 flex items-center justify-between">
@@ -262,14 +264,14 @@ export default function PrintInvoiceModal({
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
                   <tr>
-                    <td className="py-3 px-3 sm:px-4 font-mono">1</td>
+                    <td className="py-3 px-3 sm:px-4 font-mono whitespace-nowrap">1</td>
                     <td className="py-3 px-3 sm:px-4">
                       <p className="font-bold text-slate-900">{invoice.plan_name}</p>
                       <p className="text-[11px] text-slate-500">
                         Unlimited Optical Fiber Broadband Subscription ({invoice.billing_period})
                       </p>
                     </td>
-                    {withGst && <td className="py-3 px-3 sm:px-4 font-mono">998422</td>}
+                    {withGst && <td className="py-3 px-3 sm:px-4 font-mono whitespace-nowrap">998422</td>}
                     <td className="py-3 px-3 sm:px-4 text-right">{formatINR(invoice.base_amount)}</td>
                     {withGst && (
                       <td className="py-3 px-3 sm:px-4 text-right">{formatINR(displayTaxAmount)}</td>
@@ -281,9 +283,9 @@ export default function PrintInvoiceModal({
 
                   {invoice.late_fee > 0 && (
                     <tr className="bg-rose-50/30">
-                      <td className="py-2.5 px-3 sm:px-4 font-mono">2</td>
+                      <td className="py-2.5 px-3 sm:px-4 font-mono whitespace-nowrap">2</td>
                       <td className="py-2.5 px-3 sm:px-4 font-semibold text-rose-700">Late Payment Recovery Fee</td>
-                      {withGst && <td className="py-2.5 px-3 sm:px-4 font-mono">9984</td>}
+                      {withGst && <td className="py-2.5 px-3 sm:px-4 font-mono whitespace-nowrap">9984</td>}
                       <td className="py-2.5 px-3 sm:px-4 text-right font-medium">{formatINR(invoice.late_fee)}</td>
                       {withGst && <td className="py-2.5 px-3 sm:px-4 text-right">₹0.00</td>}
                       <td className="py-2.5 px-3 sm:px-4 text-right font-bold text-rose-700">{formatINR(invoice.late_fee)}</td>
@@ -307,7 +309,7 @@ export default function PrintInvoiceModal({
                   <p className="text-xs text-emerald-700 mt-1 font-semibold">
                     Payment settled. Thank you for choosing {company.name}!
                   </p>
-                  <p className="font-mono text-[11px] text-emerald-600 mt-2 bg-emerald-100/60 px-3 py-1 rounded-lg border border-emerald-200">
+                  <p className="font-mono text-[11px] text-emerald-600 mt-2 bg-emerald-100/60 px-3 py-1 rounded-lg border border-emerald-200 whitespace-nowrap">
                     Settlement Status: ZERO BALANCE DUE
                   </p>
                 </div>
@@ -318,7 +320,7 @@ export default function PrintInvoiceModal({
                       <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                       Instant UPI Scan & Pay
                     </span>
-                    <span className="font-mono font-bold text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
+                    <span className="font-mono font-bold text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded whitespace-nowrap">
                       NPCI UPI 2.0
                     </span>
                   </div>
@@ -343,7 +345,7 @@ export default function PrintInvoiceModal({
                     <span className="text-[10px] text-amber-800 font-bold block uppercase tracking-wide">
                       Exact Amount Auto-Filled:
                     </span>
-                    <span className="text-sm font-black text-slate-900 font-mono">
+                    <span className="text-sm font-black text-slate-900 font-mono whitespace-nowrap">
                       {formatINR(displayBalanceDue > 0 ? displayBalanceDue : displayTotalAmount)}
                     </span>
                   </div>
@@ -353,7 +355,7 @@ export default function PrintInvoiceModal({
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500">Payee VPA:</span>
                       <div className="flex items-center gap-1">
-                        <strong className="font-mono text-slate-900 font-bold">{company.upiId || 'speedwaybroadband@icici'}</strong>
+                        <strong className="font-mono text-slate-900 font-bold whitespace-nowrap">{company.upiId || 'speedwaybroadband@icici'}</strong>
                         <button
                           type="button"
                           onClick={() => {

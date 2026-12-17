@@ -2,6 +2,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
+import { hashPassword, isHashedPassword } from './password';
+import { getTodayDateString } from './billing-engine';
 
 const DB_DIR = path.join(process.cwd(), 'data');
 if (!fs.existsSync(DB_DIR)) {
@@ -15,12 +17,77 @@ let dbInstance: DatabaseSync | null = null;
 
 export function getDb(): DatabaseSync {
   if (!dbInstance) {
-    dbInstance = new DatabaseSync(DB_PATH);
-    dbInstance.exec('PRAGMA foreign_keys = ON;');
-    initSchema(dbInstance);
+    const db = new DatabaseSync(DB_PATH);
+    db.exec('PRAGMA foreign_keys = ON;');
+    try {
+      // WAL gives far better concurrency when several phones/tablets use the app at once.
+      db.exec('PRAGMA journal_mode = WAL;');
+      db.exec('PRAGMA busy_timeout = 5000;');
+    } catch (_) {}
+    initSchema(db);
+    ensureDefaultUsers(db);
+    migratePlaintextPasswords(db);
+    dbInstance = db;
   }
-  ensureDefaultUsers(dbInstance);
+  refreshCustomerStatuses(dbInstance);
   return dbInstance;
+}
+
+/* ------------------------------------------------------------------ */
+/* Due-status maintenance                                               */
+/* ------------------------------------------------------------------ */
+
+let lastStatusRefresh = { day: '', at: 0 };
+
+/**
+ * Keeps customers.payment_status in step with the calendar so every screen
+ * (dashboard, directory, reminders) agrees on who is due today / overdue.
+ *  - unpaid customers are re-bucketed by their due date every day
+ *  - a PAID customer whose next due date has arrived becomes due again
+ * Runs at most once a minute (and immediately after midnight IST).
+ */
+export function refreshCustomerStatuses(db: DatabaseSync, force = false) {
+  const today = getTodayDateString();
+  const now = Date.now();
+  if (!force && lastStatusRefresh.day === today && now - lastStatusRefresh.at < 60_000) return;
+  lastStatusRefresh = { day: today, at: now };
+  try {
+    db.prepare(`
+      UPDATE customers SET payment_status = CASE
+          WHEN payment_due_date < ? THEN 'OVERDUE'
+          WHEN payment_due_date = ? THEN 'DUE_TODAY'
+          WHEN payment_due_date <= date(?, '+7 days') THEN 'DUE_SOON'
+          WHEN payment_status IN ('OVERDUE', 'DUE_TODAY', 'DUE_SOON') THEN 'UNPAID'
+          ELSE payment_status
+        END
+      WHERE payment_status != 'PAID'
+    `).run(today, today, today);
+
+    db.prepare(`
+      UPDATE customers SET payment_status = CASE
+          WHEN payment_due_date < ? THEN 'OVERDUE'
+          ELSE 'DUE_TODAY'
+        END
+      WHERE payment_status = 'PAID' AND payment_due_date <= ?
+    `).run(today, today);
+  } catch (e) {
+    console.error('Failed to refresh customer statuses:', e);
+  }
+}
+
+/** Hashes any passwords still stored in plaintext (databases created by older versions). */
+function migratePlaintextPasswords(db: DatabaseSync) {
+  try {
+    const rows = db.prepare('SELECT id, password FROM users').all() as Array<{ id: string; password: string }>;
+    const update = db.prepare('UPDATE users SET password = ? WHERE id = ?');
+    for (const r of rows) {
+      if (r.password && !isHashedPassword(r.password)) {
+        update.run(hashPassword(r.password), r.id);
+      }
+    }
+  } catch (e) {
+    console.error('Password migration failed:', e);
+  }
 }
 
 function initSchema(db: DatabaseSync) {
@@ -197,8 +264,22 @@ function initSchema(db: DatabaseSync) {
   seedInitialData(db);
 }
 
+/** Set SEED_DEMO_DATA=false to start with an empty system (one admin account, no sample clients). */
+const SEED_DEMO = process.env.SEED_DEMO_DATA !== 'false';
+
 export function seedDefaultUsers(db: DatabaseSync) {
   const now = new Date().toISOString();
+  if (!SEED_DEMO) {
+    const adminPassword = process.env.ADMIN_PASSWORD || 'admin123';
+    if (!process.env.ADMIN_PASSWORD) {
+      console.warn('[speedway] ADMIN_PASSWORD is not set: the initial admin password is "admin123". Change it after first sign-in.');
+    }
+    db.prepare(`
+      INSERT OR IGNORE INTO users (id, username, password, full_name, role, phone, is_active, created_at)
+      VALUES ('USR-001', 'admin', ?, 'Administrator', 'admin', '', 1, ?)
+    `).run(hashPassword(adminPassword), now);
+    return;
+  }
   const defaultUsers = [
     ['USR-001', 'admin', 'admin123', 'Speedway Admin', 'admin', '+91 98765 43210', 1],
     ['USR-002', 'staff1', 'staff123', 'Rajesh Verma', 'staff', '+91 98765 43210', 1],
@@ -212,7 +293,7 @@ export function seedDefaultUsers(db: DatabaseSync) {
       db.prepare(`
         INSERT OR IGNORE INTO users (id, username, password, full_name, role, phone, is_active, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(id, username, password, full_name, role, phone, is_active, now);
+      `).run(id, username, hashPassword(String(password)), full_name, role, phone, is_active, now);
     } catch (_) {}
   }
 }
@@ -242,13 +323,14 @@ export function reseedDatabase(db: DatabaseSync) {
 
   seedDefaultSettings(db);
   seedInitialData(db, true);
+  refreshCustomerStatuses(db, true);
 
   const now = new Date().toISOString();
   try {
     db.prepare(`
       INSERT INTO audit_logs (id, user_name, action, entity_type, entity_id, details, created_at)
       VALUES (?, 'Speedway Admin', 'DATABASE_RESET', 'DATABASE', 'MAIN', 'Database re-seeded with demonstration accounts and records.', ?)
-    `).run(`AUD-${Date.now()}`, now);
+    `).run(`AUD-RESET-${Date.now()}`, now);
   } catch (_) {}
 }
 
@@ -314,6 +396,7 @@ function seedInitialData(db: DatabaseSync, force = false) {
 
   // 1. Default Admin & Staff Accounts
   seedDefaultUsers(db);
+  if (!SEED_DEMO) return;
 
   // 2. Default Payment Groups (PGs) with linked staff collectors
   db.prepare(`

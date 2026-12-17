@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { getTodayDateString } from '@/lib/billing-engine';
 
@@ -7,6 +8,9 @@ export const runtime = 'nodejs';
 
 // GET /api/reports - Financial analytics & reporting
 export async function GET(request: Request) {
+  const auth = requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { searchParams } = new URL(request.url);
     const pgFilter = searchParams.get('pgId') || 'ALL';

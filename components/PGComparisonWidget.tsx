@@ -39,12 +39,12 @@ export default function PGComparisonWidget({
       {/* Header */}
       <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shadow-md shadow-sky-600/20">
+          <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-md shrink-0 shadow-sky-600/20">
             <Building2 className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              Payment Groups (PGs) Collection & Performance
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-1">
+              Payment Group Performance
               {selectedPG !== 'ALL' && (
                 <span className="px-2 py-0.5 text-xs font-black rounded-full bg-sky-100 text-sky-800 border border-sky-200">
                   Filtered: {pgStats.find((p) => p.id === selectedPG)?.name || selectedPG}
@@ -52,7 +52,7 @@ export default function PGComparisonWidget({
               )}
             </h3>
             <p className="text-xs text-slate-500">
-              Comparative collection rates, assigned collectors, and pending arrears across operational branches
+              This month&apos;s collection rate, collectors and pending dues by branch
             </p>
           </div>
         </div>
@@ -68,7 +68,10 @@ export default function PGComparisonWidget({
       </div>
 
       {/* Grid of PG Cards - 2x2 grid when paired with Due Today widget */}
-      <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="p-3 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {pgStats.length === 0 && (
+          <p className="sm:col-span-2 py-8 text-center text-xs text-slate-400">No payment groups yet.</p>
+        )}
         {pgStats.map((pg) => {
           const isSelected = selectedPG === pg.id;
           const rate = pg.collectionRate || 0;
@@ -89,7 +92,7 @@ export default function PGComparisonWidget({
                     <h4 className="font-extrabold text-slate-900 text-sm truncate">{pg.name}</h4>
                     <p className="text-[11px] text-slate-500 truncate">{pg.area_location}</p>
                   </div>
-                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0 whitespace-nowrap">
                     {pg.code}
                   </span>
                 </div>
@@ -102,7 +105,7 @@ export default function PGComparisonWidget({
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400 text-[10px] uppercase font-bold">Contact</span>
-                    <a href={`tel:${pg.collector_phone}`} className="text-sky-600 font-mono font-bold hover:underline">
+                    <a href={`tel:${pg.collector_phone}`} className="text-sky-600 font-mono font-bold hover:underline whitespace-nowrap">
                       {pg.collector_phone}
                     </a>
                   </div>
@@ -173,7 +176,7 @@ export default function PGComparisonWidget({
                   <button
                     type="button"
                     onClick={() => onViewClients(pg.id)}
-                    className="flex-1 py-1.5 px-2 bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold rounded-lg border border-sky-200 transition-all text-center flex items-center justify-center gap-1"
+                    className="flex-1 h-9 px-2 bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold rounded-lg border border-sky-200 transition-all text-center flex items-center justify-center gap-1"
                     title="View client records assigned to this PG"
                   >
                     <Eye className="w-3 h-3" />
